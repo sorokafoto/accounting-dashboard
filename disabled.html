@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ru" data-dashboard-mode="static">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Отключённые · Аккаунтинг</title>
+  <link rel="stylesheet" href="./accounting-shared.css">
+  <script src="./auth.js"></script>
+  <script src="./dashboard-runtime.js"></script>
+  <script src="./accounting-disabled.js" defer></script>
+  <style>
+    :root {
+      --chart-line: #68737a;
+      --status: #68737a;
+    }
+    .salon-table { min-width: 96rem; }
+    .salon-col-name { width: 12%; }
+    .salon-col-crm { width: 8%; }
+    .salon-col-tariff { width: 7%; }
+    .salon-col-days { width: 7%; }
+    .salon-col-priority { width: 8%; }
+    .salon-col-origin { width: 9%; }
+    .salon-col-pays { width: 7%; }
+    .salon-col-employees { width: 7%; }
+    .salon-col-contact { width: 9%; }
+    .salon-col-phone { width: 9%; }
+    .salon-col-address { width: 9%; }
+    .salon-col-id { width: 20rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="nav-back" href="./index.html">← Аккаунтинг</a>
+    <header class="page-header">
+      <div>
+        <h1>Отключённые</h1>
+        <p class="snapshot"><code>disabled</code> · <time id="snapshot">—</time></p>
+        <p class="snapshot"><a href="./disabled-refusals.html">Причины отказа →</a></p>
+      </div>
+      <div>
+        <button class="refresh-control" id="refresh" type="button" disabled>Обновить из БД</button>
+        <p class="refresh-status" id="refresh-status" role="status"></p>
+      </div>
+    </header>
+
+    <div id="report" hidden>
+      <div class="kpi-grid">
+        <section class="panel current" aria-labelledby="kpi-total-label">
+          <strong id="current-count">—</strong>
+          <span id="kpi-total-label">Отключено сейчас</span>
+        </section>
+        <section class="panel current" aria-labelledby="kpi-median-label">
+          <strong id="median-days">—</strong>
+          <span id="kpi-median-label">Медиана дней в отключении</span>
+        </section>
+        <section class="panel current" aria-labelledby="kpi-winback-label">
+          <strong id="winbacks-count">—</strong>
+          <span id="kpi-winback-label">Вернули в работу с 24 октября</span>
+        </section>
+      </div>
+
+      <section class="panel" aria-labelledby="winback-title">
+        <div class="flow-header">
+          <h2 id="winback-title">Вернули в работу</h2>
+          <div class="flow-controls" id="winback-period" role="group" aria-label="Период возвратов">
+            <button class="flow-toggle" type="button" data-period="day" aria-pressed="false">По дням</button>
+            <button class="flow-toggle" type="button" data-period="week" aria-pressed="false">По неделям</button>
+            <button class="flow-toggle" type="button" data-period="month" aria-pressed="true">По месяцам</button>
+          </div>
+        </div>
+        <ul class="chart-legend" id="winback-legend" aria-label="Легенда возвратов">
+          <li><span class="legend-area" aria-hidden="true"></span>Накопительно</li>
+          <li><span class="legend-winback-bars" aria-hidden="true"></span><span id="winback-bar-label">За день</span></li>
+        </ul>
+        <p class="hint" id="winback-empty" hidden>В журнале пока нет возвратов в работу.</p>
+        <div class="chart-scroll" id="winback-chart" role="region" aria-labelledby="winback-title" tabindex="0">
+          <div class="combo-frame" id="winback-frame">
+            <canvas class="combo-canvas" id="winback-canvas" aria-hidden="true"></canvas>
+            <div class="weeks" id="winback-weeks"></div>
+            <div class="chart-tooltip" id="winback-tooltip" role="tooltip" hidden>
+              <strong id="winback-tooltip-period"></strong>
+              <span id="winback-tooltip-period-count"></span>
+              <span id="winback-tooltip-total"></span>
+            </div>
+          </div>
+        </div>
+        <p class="week-detail" id="winback-detail" role="status"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="status-title">
+        <div class="flow-header">
+          <h2 id="status-title">Количество салонов в disabled</h2>
+          <div class="flow-controls" id="status-period" role="group" aria-label="Период количества салонов">
+            <button class="flow-toggle" type="button" data-period="day" aria-pressed="true">По дням</button>
+            <button class="flow-toggle" type="button" data-period="week" aria-pressed="false">По неделям</button>
+            <button class="flow-toggle" type="button" data-period="month" aria-pressed="false">По месяцам</button>
+          </div>
+        </div>
+        <ul class="chart-legend" id="chart-legend" aria-label="Легенда">
+          <li><span class="legend-area" aria-hidden="true"></span>Количество салонов</li>
+          <li><span class="legend-bars" aria-hidden="true"></span><span id="stock-delta-label">Дельта к прошлому дню</span></li>
+        </ul>
+        <p class="hint" id="chart-empty" hidden>Сохранённых срезов пока нет.</p>
+        <div class="chart-scroll" id="chart" role="region" aria-labelledby="status-title" tabindex="0">
+          <div class="combo-frame" id="combo-frame">
+            <canvas class="combo-canvas" id="combo-canvas" aria-hidden="true"></canvas>
+            <div class="weeks" id="weeks"></div>
+            <div class="chart-tooltip" id="chart-tooltip" role="tooltip" hidden>
+              <strong id="tooltip-week"></strong>
+              <span id="tooltip-count"></span>
+              <span id="tooltip-delta"></span>
+              <small id="tooltip-note"></small>
+            </div>
+          </div>
+        </div>
+        <p class="week-detail" id="week-detail" role="status"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="flows-title">
+        <div class="flow-header">
+          <h2 id="flows-title">Включённые и отключённые салоны</h2>
+          <div class="flow-controls" id="flow-period" role="group" aria-label="Период переходов">
+            <button class="flow-toggle" type="button" data-period="day" aria-pressed="false">По дням</button>
+            <button class="flow-toggle" type="button" data-period="week" aria-pressed="true">По неделям</button>
+          </div>
+        </div>
+        <p class="hint" id="flows-empty" hidden>В журнале пока нет записей.</p>
+        <div class="chart-scroll" id="flows-scroll" role="region" aria-labelledby="flows-title" tabindex="0">
+          <div class="flow-grid" id="flow-grid"></div>
+        </div>
+        <p class="week-detail" id="flow-detail" role="status"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="mix-title">
+        <h2 id="mix-title">Состав отключённых</h2>
+        <p class="hint" id="mix-empty" hidden>Салонов в этом статусе нет.</p>
+        <div class="mix-grid" id="mix-grid">
+          <div class="mix-block">
+            <h3 id="aging-title">Давность отключения</h3>
+            <table class="reason-table" aria-labelledby="aging-title">
+              <thead><tr><th scope="col">Срок</th><th scope="col">Салонов</th><th scope="col">Доля</th></tr></thead>
+              <tbody id="aging-rows"></tbody>
+            </table>
+          </div>
+          <div class="mix-block">
+            <h3 id="crm-title">CRM</h3>
+            <table class="reason-table" aria-labelledby="crm-title">
+              <thead><tr><th scope="col">CRM</th><th scope="col">Салонов</th><th scope="col">Доля</th></tr></thead>
+              <tbody id="crm-rows"></tbody>
+            </table>
+          </div>
+          <div class="mix-block">
+            <h3 id="origins-title">Статус до отключения</h3>
+            <table class="reason-table" aria-labelledby="origins-title">
+              <thead><tr><th scope="col">Предыдущий статус</th><th scope="col">Салонов</th><th scope="col">Доля</th></tr></thead>
+              <tbody id="origin-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="salons-title">
+        <div class="flow-header">
+          <h2 id="salons-title">Салоны в disabled</h2>
+          <button class="refresh-control download-control" id="download-salons" type="button" disabled>Скачать CSV</button>
+        </div>
+        <p class="hint" id="salons-empty" hidden>Салонов в этом статусе нет.</p>
+        <div class="salon-scroll" id="salons-scroll" role="region" aria-labelledby="salons-title" tabindex="0">
+          <table class="salon-table" aria-labelledby="salons-title">
+            <colgroup>
+              <col class="salon-col-name">
+              <col class="salon-col-crm">
+              <col class="salon-col-tariff">
+              <col class="salon-col-days">
+              <col class="salon-col-priority">
+              <col class="salon-col-origin">
+              <col class="salon-col-pays">
+              <col class="salon-col-employees">
+              <col class="salon-col-contact">
+              <col class="salon-col-phone">
+              <col class="salon-col-address">
+              <col class="salon-col-id">
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col"><button class="sort-button" type="button" data-salon-sort="name">Салон<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-salon-sort="crm">CRM<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-salon-sort="tariff">Тариф<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col" class="status-days"><button class="sort-button" type="button" data-salon-sort="daysInStatus">Дней в статусе<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col" class="num-cell" aria-sort="descending"><button class="sort-button" type="button" data-salon-sort="draftPriority">Приоритет<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-salon-sort="enteredFrom">Статус до отключения<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="successPays">Успешных оплат<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="employees">Сотрудников<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><span class="header-label">Контактное лицо</span></th>
+                <th scope="col"><span class="header-label">Телефон</span></th>
+                <th scope="col"><button class="sort-button" type="button" data-salon-sort="address">Адрес<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><span class="header-label">organization_id</span></th>
+              </tr>
+            </thead>
+            <tbody id="salon-rows"></tbody>
+          </table>
+        </div>
+        <nav class="salon-pagination" id="salon-pagination" aria-label="Страницы списка салонов" hidden>
+          <span class="salon-page-info" id="salon-page-info" role="status"></span>
+          <div class="flow-controls">
+            <button class="flow-toggle" id="salon-prev" type="button" aria-controls="salon-rows" disabled>Назад</button>
+            <button class="flow-toggle" id="salon-next" type="button" aria-controls="salon-rows" disabled>Далее</button>
+          </div>
+        </nav>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

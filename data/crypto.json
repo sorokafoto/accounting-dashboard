@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "kdf": "PBKDF2-SHA-256",
+  "iterations": 310000,
+  "salt": "hhXVQRKCTsm4E7vPGtIzdQ==",
+  "verifier": "./data/verifier.enc",
+  "createdAt": "2026-11-26T15:19:20.144Z",
+  "fingerprint": "6855e19fcfeb"
+}

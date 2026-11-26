@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="ru" data-dashboard-mode="static">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Триал · Аккаунтинг</title>
+  <link rel="stylesheet" href="./accounting-shared.css">
+  <script src="./auth.js"></script>
+  <script src="./dashboard-runtime.js"></script>
+  <script src="./accounting-trial.js" defer></script>
+  <style>
+    :root {
+      --chart-line: #987018;
+      --status: #987018;
+    }
+    #c1-kpi {
+      gap: 0.5rem;
+      margin: 0.75rem 0 0;
+      grid-template-columns: 1.35fr 1fr 1fr;
+    }
+    #c1-kpi .panel { padding: 0.55rem 0.7rem; }
+    #c1-kpi .current { border-inline-start-width: 2px; }
+    #c1-kpi .current strong { font-size: 1.05rem; }
+    #c1-kpi .current span { margin-top: 0.15rem; font-size: 0.75rem; }
+    #c1-kpi .c1-primary { border-inline-start-width: 3px; }
+    #c1-kpi .c1-primary strong { font-size: 1.45rem; }
+    #c1-kpi .c1-primary span { font-size: 0.8125rem; }
+    #c1-d30-vs-baseline {
+      display: block; margin-top: 0.35rem;
+      font-size: 0.8125rem; font-variant-numeric: tabular-nums;
+    }
+    #c1-d30-vs-baseline.increase { color: var(--increase); }
+    #c1-d30-vs-baseline.decrease { color: var(--decrease); }
+    #c1-kpi .c1-secondary { opacity: 0.92; }
+    .c1-delta.increase { color: var(--increase); }
+    .c1-delta.decrease { color: var(--decrease); }
+    #c1-month-table tr.pending { color: var(--muted); }
+    #c1-month-table tr.immature { color: var(--muted); }
+    .salon-table { min-width: 88rem; }
+    .salon-col-name { width: 14%; }
+    .salon-col-crm { width: 10%; }
+    .salon-col-tariff { width: 8%; }
+    .salon-col-days { width: 8%; }
+    .salon-col-created { width: 9%; }
+    .salon-col-contact { width: 11%; }
+    .salon-col-phone { width: 11%; }
+    .salon-col-address { width: 12%; }
+    .salon-col-id { width: 20rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="nav-back" href="./index.html">← Аккаунтинг</a>
+    <header class="page-header">
+      <div>
+        <h1>Триал</h1>
+        <p class="snapshot"><code>trial</code> · <time id="snapshot">—</time></p>
+      </div>
+      <div>
+        <button class="refresh-control" id="refresh" type="button" disabled>Обновить из БД</button>
+        <p class="refresh-status" id="refresh-status" role="status"></p>
+      </div>
+    </header>
+
+    <div id="report" hidden>
+      <div class="kpi-grid">
+        <section class="panel current" aria-labelledby="kpi-total-label">
+          <strong id="current-count">—</strong>
+          <span id="kpi-total-label">В trial сейчас</span>
+        </section>
+        <section class="panel current" aria-labelledby="kpi-aged-label">
+          <strong id="aged-count">—</strong>
+          <span id="kpi-aged-label">8 дней и дольше</span>
+        </section>
+        <section class="panel current" aria-labelledby="kpi-aged31-label">
+          <strong id="aged31-count">—</strong>
+          <span id="kpi-aged31-label">31 день и дольше</span>
+        </section>
+        <section class="panel current" aria-labelledby="kpi-median-label">
+          <strong id="median-days">—</strong>
+          <span id="kpi-median-label">Медиана дней в статусе</span>
+        </section>
+      </div>
+
+      <section class="panel" aria-labelledby="c1-title">
+        <h2 id="c1-title">C1 trial → active</h2>
+        <p class="hint">
+          Когорты по <code>created_at</code>, факт первой активации по <code>activated_at</code>.
+        </p>
+        <p class="hint">
+          Смотри D30 относительно медианы своих месяцев. D7/D14 — только скорость старта.
+          Таблица — тренд по когортам. Очередь trial сверху — кого дожимать сегодня, не C1.
+        </p>
+        <div class="kpi-grid" id="c1-kpi">
+          <section class="panel current c1-primary" aria-labelledby="c1-d30-label">
+            <strong id="c1-d30">—</strong>
+            <span id="c1-d30-label">C1 D30 · <span id="c1-d30-count">—</span></span>
+            <span id="c1-d30-vs-baseline"></span>
+          </section>
+          <section class="panel current c1-secondary" aria-labelledby="c1-d14-label">
+            <strong id="c1-d14">—</strong>
+            <span id="c1-d14-label">Ранний срез D14 · <span id="c1-d14-count">—</span></span>
+          </section>
+          <section class="panel current c1-secondary" aria-labelledby="c1-d7-label">
+            <strong id="c1-d7">—</strong>
+            <span id="c1-d7-label">Ранний срез D7 · <span id="c1-d7-count">—</span></span>
+          </section>
+        </div>
+        <p class="hint" id="c1-window"></p>
+        <table class="reason-table" id="c1-month-table" aria-labelledby="c1-title">
+          <thead>
+            <tr>
+              <th scope="col">Месяц подключения</th>
+              <th scope="col">Подключено</th>
+              <th scope="col">Зрелые ≥30д</th>
+              <th scope="col">Активировались ≤30д</th>
+              <th scope="col">C1 D30</th>
+              <th scope="col">Δ к пред.</th>
+            </tr>
+          </thead>
+          <tbody id="c1-month-rows"></tbody>
+        </table>
+        <p class="hint" id="c1-month-note" hidden>* У части салонов месяца ещё нет полных 30 дней — C1 только по зрелым.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="status-title">
+        <div class="flow-header">
+          <h2 id="status-title">Количество салонов в trial</h2>
+          <div class="flow-controls" id="status-period" role="group" aria-label="Период количества салонов">
+            <button class="flow-toggle" type="button" data-period="day" aria-pressed="true">По дням</button>
+            <button class="flow-toggle" type="button" data-period="week" aria-pressed="false">По неделям</button>
+            <button class="flow-toggle" type="button" data-period="month" aria-pressed="false">По месяцам</button>
+          </div>
+        </div>
+        <ul class="chart-legend" id="chart-legend" aria-label="Легенда">
+          <li><span class="legend-area" aria-hidden="true"></span>Количество салонов</li>
+          <li><span class="legend-bars" aria-hidden="true"></span><span id="stock-delta-label">Дельта к прошлому дню</span></li>
+        </ul>
+        <p class="hint" id="chart-empty" hidden>Сохранённых срезов пока нет.</p>
+        <div class="chart-scroll" id="chart" role="region" aria-labelledby="status-title" tabindex="0">
+          <div class="combo-frame" id="combo-frame">
+            <canvas class="combo-canvas" id="combo-canvas" aria-hidden="true"></canvas>
+            <div class="weeks" id="weeks"></div>
+            <div class="chart-tooltip" id="chart-tooltip" role="tooltip" hidden>
+              <strong id="tooltip-week"></strong>
+              <span id="tooltip-count"></span>
+              <span id="tooltip-delta"></span>
+              <small id="tooltip-note"></small>
+            </div>
+          </div>
+        </div>
+        <p class="week-detail" id="week-detail" role="status"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="flows-title">
+        <div class="flow-header">
+          <h2 id="flows-title">Входы и выходы trial</h2>
+          <div class="flow-controls" id="flow-period" role="group" aria-label="Период переходов">
+            <button class="flow-toggle" type="button" data-period="day" aria-pressed="true">По дням</button>
+            <button class="flow-toggle" type="button" data-period="week" aria-pressed="false">По неделям</button>
+          </div>
+        </div>
+        <p class="hint">Журнал с 24 октября. Вход — создание и возврат в trial; выход — уход в active, payment_error, sync_failed или disabled.</p>
+        <p class="hint" id="flows-empty" hidden>В журнале пока нет записей.</p>
+        <div class="chart-scroll" id="flows-scroll" role="region" aria-labelledby="flows-title" tabindex="0">
+          <div class="flow-grid" id="flow-grid"></div>
+        </div>
+        <p class="week-detail" id="flow-detail" role="status"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="mix-title">
+        <h2 id="mix-title">Состав trial</h2>
+        <p class="hint" id="mix-empty" hidden>Салонов в этом статусе нет.</p>
+        <div class="mix-grid" id="mix-grid">
+          <div class="mix-block">
+            <h3 id="aging-title">Давность</h3>
+            <table class="reason-table" aria-labelledby="aging-title">
+              <thead><tr><th scope="col">Срок</th><th scope="col">Салонов</th><th scope="col">Доля</th></tr></thead>
+              <tbody id="aging-rows"></tbody>
+            </table>
+          </div>
+          <div class="mix-block">
+            <h3 id="crm-title">CRM</h3>
+            <table class="reason-table" aria-labelledby="crm-title">
+              <thead><tr><th scope="col">CRM</th><th scope="col">Салонов</th><th scope="col">Доля</th></tr></thead>
+              <tbody id="crm-rows"></tbody>
+            </table>
+          </div>
+          <div class="mix-block">
+            <h3 id="origins-title">Откуда вошли</h3>
+            <table class="reason-table" aria-labelledby="origins-title">
+              <thead><tr><th scope="col">Предыдущий статус</th><th scope="col">Салонов</th><th scope="col">Доля</th></tr></thead>
+              <tbody id="origin-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="salons-title">
+        <div class="flow-header">
+          <h2 id="salons-title">Салоны в trial</h2>
+          <button class="refresh-control download-control" id="download-salons" type="button" disabled>Скачать CSV</button>
+        </div>
+        <p class="hint" id="salons-empty" hidden>Салонов в этом статусе нет.</p>
+        <div class="salon-scroll" id="salons-scroll" role="region" aria-labelledby="salons-title" tabindex="0">
+          <table class="salon-table" aria-labelledby="salons-title">
+            <colgroup>
+              <col class="salon-col-name">
+              <col class="salon-col-crm">
+              <col class="salon-col-tariff">
+              <col class="salon-col-days">
+              <col class="salon-col-created">
+              <col class="salon-col-contact">
+              <col class="salon-col-phone">
+              <col class="salon-col-address">
+              <col class="salon-col-id">
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col"><button class="sort-button" type="button" data-salon-sort="name">Салон<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-salon-sort="crm">CRM<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-salon-sort="tariff">Тариф<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col" class="status-days" aria-sort="descending"><button class="sort-button" type="button" data-salon-sort="daysInStatus">Дней в статусе<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-salon-sort="createdAt">Создан<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><span class="header-label">Контактное лицо</span></th>
+                <th scope="col"><span class="header-label">Телефон</span></th>
+                <th scope="col"><button class="sort-button" type="button" data-salon-sort="address">Адрес<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><span class="header-label">organization_id</span></th>
+              </tr>
+            </thead>
+            <tbody id="salon-rows"></tbody>
+          </table>
+        </div>
+        <nav class="salon-pagination" id="salon-pagination" aria-label="Страницы списка салонов" hidden>
+          <span class="salon-page-info" id="salon-page-info" role="status"></span>
+          <div class="flow-controls">
+            <button class="flow-toggle" id="salon-prev" type="button" aria-controls="salon-rows" disabled>Назад</button>
+            <button class="flow-toggle" id="salon-next" type="button" aria-controls="salon-rows" disabled>Далее</button>
+          </div>
+        </nav>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

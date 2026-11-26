@@ -1,0 +1,265 @@
+'use strict';
+
+(function (global) {
+  const STORAGE_KEY = 'accounting-dashboard-crypto-v1';
+  const ITERATIONS = 310000;
+
+  function isStatic() {
+    return document.documentElement.dataset.dashboardMode === 'static';
+  }
+
+  function assetUrl(relativePath) {
+    return new URL(relativePath, document.baseURI).href;
+  }
+
+  function bytesToBase64(bytes) {
+    let binary = '';
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary);
+  }
+
+  function base64ToBytes(value) {
+    const binary = atob(value);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+
+  async function loadCryptoMeta() {
+    const response = await fetch(assetUrl('./data/crypto.json'), { cache: 'no-store' });
+    if (!response.ok) throw new Error('crypto meta unavailable');
+    return response.json();
+  }
+
+  async function deriveKey(password, saltBytes, iterations, extractable) {
+    const material = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(password),
+      'PBKDF2',
+      false,
+      ['deriveKey'],
+    );
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: saltBytes, iterations, hash: 'SHA-256' },
+      material,
+      { name: 'AES-GCM', length: 256 },
+      extractable,
+      ['decrypt'],
+    );
+  }
+
+  async function decryptPayload(key, payload) {
+    const iv = base64ToBytes(payload.iv);
+    const cipher = base64ToBytes(payload.ciphertext);
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipher);
+    return new TextDecoder().decode(plain);
+  }
+
+  function readSession() {
+    try {
+      return JSON.parse(sessionStorage.getItem(STORAGE_KEY) || 'null');
+    } catch {
+      return null;
+    }
+  }
+
+  function writeSession(session) {
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+  }
+
+  function clearSession() {
+    sessionStorage.removeItem(STORAGE_KEY);
+  }
+
+  let unlockPromise;
+  let cachedKey;
+  let cachedMeta;
+
+  async function importSessionKey(session, meta) {
+    if (!session?.key || session.salt !== meta.salt || session.iterations !== meta.iterations) {
+      return null;
+    }
+    try {
+      return crypto.subtle.importKey(
+        'raw',
+        base64ToBytes(session.key),
+        { name: 'AES-GCM' },
+        false,
+        ['decrypt'],
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  async function verifyKey(key, meta) {
+    const response = await fetch(assetUrl(meta.verifier), { cache: 'no-store' });
+    if (!response.ok) throw new Error('verifier unavailable');
+    const payload = await response.json();
+    const data = JSON.parse(await decryptPayload(key, payload));
+    if (data?.ok !== true) throw new Error('invalid verifier');
+    return data;
+  }
+
+  function ensureOverlayStyles() {
+    if (document.getElementById('dashboard-auth-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'dashboard-auth-styles';
+    style.textContent = `
+      #dashboard-auth-gate {
+        position: fixed; inset: 0; z-index: 9999;
+        display: grid; place-items: center;
+        background: #f5f5ef; color: #172521;
+        font: 1rem / 1.5 "Avenir Next", "Segoe UI", sans-serif;
+        padding: 1.5rem;
+      }
+      #dashboard-auth-gate[hidden] { display: none !important; }
+      #dashboard-auth-gate form {
+        width: min(24rem, 100%);
+        padding: 1.5rem;
+        border: 1px solid #dde3dc;
+        border-radius: 0.5rem;
+        background: #fff;
+      }
+      #dashboard-auth-gate h1 {
+        margin: 0 0 0.5rem;
+        color: #225246;
+        font: 600 1.5rem / 1.2 Georgia, serif;
+      }
+      #dashboard-auth-gate p { margin: 0 0 1rem; color: #4d5b55; font-size: 0.875rem; }
+      #dashboard-auth-gate label { display: block; margin-bottom: 0.35rem; font-size: 0.875rem; }
+      #dashboard-auth-gate input {
+        width: 100%; box-sizing: border-box;
+        margin-bottom: 0.75rem; padding: 0.65rem 0.75rem;
+        border: 1px solid #dde3dc; border-radius: 0.35rem;
+        font: inherit;
+      }
+      #dashboard-auth-gate button {
+        width: 100%; padding: 0.7rem 1rem;
+        border: 1px solid #225246; border-radius: 0.35rem;
+        background: #225246; color: #fff;
+        font: 600 0.875rem / 1.4 "Avenir Next", "Segoe UI", sans-serif;
+        cursor: pointer;
+      }
+      #dashboard-auth-gate button:disabled { cursor: progress; opacity: 0.8; }
+      #dashboard-auth-error { min-height: 1.25rem; margin: 0.5rem 0 0; color: #a52a3d; font-size: 0.8125rem; }
+    `;
+    document.head.append(style);
+  }
+
+  function showGate() {
+    ensureOverlayStyles();
+    let gate = document.getElementById('dashboard-auth-gate');
+    if (gate) {
+      gate.hidden = false;
+      return gate;
+    }
+    gate = document.createElement('div');
+    gate.id = 'dashboard-auth-gate';
+    gate.innerHTML = `
+      <form novalidate>
+        <h1>Аккаунтинг</h1>
+        <p>Доступ по общему паролю. После входа пароль хранится только в этой вкладке.</p>
+        <label for="dashboard-auth-password">Пароль</label>
+        <input id="dashboard-auth-password" name="password" type="password" autocomplete="current-password" required>
+        <button type="submit">Открыть</button>
+        <p id="dashboard-auth-error" role="status"></p>
+      </form>
+    `;
+    document.body.append(gate);
+    return gate;
+  }
+
+  function hideGate() {
+    const gate = document.getElementById('dashboard-auth-gate');
+    if (gate) gate.hidden = true;
+  }
+
+  async function unlockWithPassword(password) {
+    const meta = cachedMeta || await loadCryptoMeta();
+    cachedMeta = meta;
+    const iterations = meta.iterations || ITERATIONS;
+    const salt = base64ToBytes(meta.salt);
+    const key = await deriveKey(password, salt, iterations, true);
+    await verifyKey(key, meta);
+    writeSession({
+      salt: meta.salt,
+      iterations,
+      key: bytesToBase64(new Uint8Array(await crypto.subtle.exportKey('raw', key))),
+    });
+    cachedKey = key;
+    return key;
+  }
+
+  async function ensureUnlocked() {
+    if (!isStatic()) return null;
+    if (cachedKey) return cachedKey;
+    if (unlockPromise) return unlockPromise;
+
+    unlockPromise = (async () => {
+      cachedMeta = await loadCryptoMeta();
+      const session = readSession();
+      if (session) {
+        const key = await importSessionKey(session, cachedMeta);
+        if (key) {
+          try {
+            await verifyKey(key, cachedMeta);
+            cachedKey = key;
+            hideGate();
+            return key;
+          } catch {
+            clearSession();
+          }
+        }
+      }
+
+      const gate = showGate();
+      const form = gate.querySelector('form');
+      const input = gate.querySelector('#dashboard-auth-password');
+      const error = gate.querySelector('#dashboard-auth-error');
+      const button = gate.querySelector('button');
+
+      return new Promise((resolve) => {
+        form.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          error.textContent = '';
+          button.disabled = true;
+          try {
+            const key = await unlockWithPassword(input.value);
+            hideGate();
+            resolve(key);
+          } catch {
+            clearSession();
+            cachedKey = undefined;
+            error.textContent = 'Неверный пароль или повреждённый снимок.';
+            button.disabled = false;
+            input.select();
+          }
+        });
+        input.focus();
+      });
+    })().finally(() => {
+      unlockPromise = undefined;
+    });
+
+    return unlockPromise;
+  }
+
+  async function decryptJson(relativePath) {
+    const key = await ensureUnlocked();
+    const response = await fetch(assetUrl(relativePath), { cache: 'no-store' });
+    if (!response.ok) throw new Error('encrypted payload unavailable');
+    const payload = await response.json();
+    return JSON.parse(await decryptPayload(key, payload));
+  }
+
+  global.DashboardAuth = {
+    isStatic,
+    ensureUnlocked,
+    decryptJson,
+    clearSession,
+    iterations: ITERATIONS,
+    bytesToBase64,
+    base64ToBytes,
+  };
+})(window);

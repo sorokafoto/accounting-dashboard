@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru" data-dashboard-mode="static">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Причины отказа · Отключённые</title>
+  <link rel="stylesheet" href="./accounting-shared.css">
+  <script src="./auth.js"></script>
+  <script src="./dashboard-runtime.js"></script>
+  <script src="./accounting-disabled-refusals.js" defer></script>
+  <style>
+    :root { --status: #68737a; }
+    .page-header { display: block; }
+    .reason-table tbody th { text-align: left; }
+    .salon-table { min-width: 48rem; }
+    .col-salon { width: 18%; }
+    .col-reason { width: 22%; }
+    .col-quote { width: 60%; }
+    .panel + .panel { margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="nav-back" href="./disabled.html">← Отключённые</a>
+    <header class="page-header">
+      <h1>Причины отказа</h1>
+      <p class="snapshot" id="corpus-note">Два корпуса: метки amoCRM и цитаты из чатов</p>
+      <p class="load-status" id="load-status" role="status"></p>
+    </header>
+
+    <div id="report" hidden>
+      <section class="panel" aria-labelledby="amocrm-title">
+        <h2 id="amocrm-title">Метки amoCRM</h2>
+        <table class="reason-table" aria-labelledby="amocrm-title">
+          <thead>
+            <tr>
+              <th scope="col">Причина</th>
+              <th scope="col">Сделок</th>
+              <th scope="col">Доля</th>
+            </tr>
+          </thead>
+          <tbody id="amocrm-rows"></tbody>
+        </table>
+      </section>
+
+      <section class="panel" aria-labelledby="summary-title">
+        <h2 id="summary-title">Типы по чатам</h2>
+        <table class="reason-table" aria-labelledby="summary-title">
+          <thead>
+            <tr>
+              <th scope="col">Причина</th>
+              <th scope="col">Салонов</th>
+              <th scope="col">Доля</th>
+            </tr>
+          </thead>
+          <tbody id="summary-rows"></tbody>
+        </table>
+      </section>
+
+      <section class="panel" aria-labelledby="quotes-title">
+        <h2 id="quotes-title">Цитата представителя салона</h2>
+        <div class="salon-scroll" role="region" aria-labelledby="quotes-title" tabindex="0">
+          <table class="salon-table" aria-labelledby="quotes-title">
+            <colgroup>
+              <col class="col-salon">
+              <col class="col-reason">
+              <col class="col-quote">
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col"><button class="sort-button" type="button" data-quote-sort="salon">Салон<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-quote-sort="reason">Причина<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><span class="header-label">Цитата</span></th>
+              </tr>
+            </thead>
+            <tbody id="quote-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
