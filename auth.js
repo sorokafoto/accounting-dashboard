@@ -48,11 +48,14 @@
     );
   }
 
-  async function decryptPayload(key, payload) {
+  async function decryptBytes(key, payload) {
     const iv = base64ToBytes(payload.iv);
     const cipher = base64ToBytes(payload.ciphertext);
-    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipher);
-    return new TextDecoder().decode(plain);
+    return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipher));
+  }
+
+  async function decryptPayload(key, payload) {
+    return new TextDecoder().decode(await decryptBytes(key, payload));
   }
 
   function readSession() {
@@ -100,7 +103,7 @@
 
   async function unwrapDataKey(password, slot, iterations) {
     const kek = await deriveKey(password, base64ToBytes(slot.salt), iterations, ['decrypt']);
-    const raw = base64ToBytes(await decryptPayload(kek, slot.wrapped));
+    const raw = await decryptBytes(kek, slot.wrapped);
     if (raw.byteLength !== 32) throw new Error('invalid wrapped key');
     return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, true, ['decrypt']);
   }
