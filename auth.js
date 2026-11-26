@@ -1,7 +1,7 @@
 'use strict';
 
 (function (global) {
-  const STORAGE_KEY = 'accounting-dashboard-crypto-v1';
+  const STORAGE_KEY = 'accounting-dashboard-crypto-v2';
   const ITERATIONS = 310000;
 
   function isStatic() {
@@ -31,7 +31,7 @@
     return response.json();
   }
 
-  async function deriveKey(password, saltBytes, iterations, extractable) {
+  async function deriveKey(password, saltBytes, iterations, usages) {
     const material = await crypto.subtle.importKey(
       'raw',
       new TextEncoder().encode(password),
@@ -43,8 +43,8 @@
       { name: 'PBKDF2', salt: saltBytes, iterations, hash: 'SHA-256' },
       material,
       { name: 'AES-GCM', length: 256 },
-      extractable,
-      ['decrypt'],
+      false,
+      usages,
     );
   }
 
@@ -75,30 +75,65 @@
   let cachedKey;
   let cachedMeta;
 
-  async function importSessionKey(session, meta) {
-    if (!session?.key || session.salt !== meta.salt || session.iterations !== meta.iterations) {
-      return null;
-    }
-    try {
-      return crypto.subtle.importKey(
-        'raw',
-        base64ToBytes(session.key),
-        { name: 'AES-GCM' },
-        false,
-        ['decrypt'],
-      );
-    } catch {
-      return null;
-    }
+  function metaFingerprint(meta) {
+    return meta.createdAt || meta.fingerprint || '';
   }
 
-  async function verifyKey(key, meta) {
+  async function importDataKey(rawBase64) {
+    return crypto.subtle.importKey(
+      'raw',
+      base64ToBytes(rawBase64),
+      { name: 'AES-GCM' },
+      false,
+      ['decrypt'],
+    );
+  }
+
+  async function verifyDataKey(key, meta) {
     const response = await fetch(assetUrl(meta.verifier), { cache: 'no-store' });
     if (!response.ok) throw new Error('verifier unavailable');
     const payload = await response.json();
     const data = JSON.parse(await decryptPayload(key, payload));
     if (data?.ok !== true) throw new Error('invalid verifier');
     return data;
+  }
+
+  async function unwrapDataKey(password, slot, iterations) {
+    const kek = await deriveKey(password, base64ToBytes(slot.salt), iterations, ['decrypt']);
+    const raw = base64ToBytes(await decryptPayload(kek, slot.wrapped));
+    if (raw.byteLength !== 32) throw new Error('invalid wrapped key');
+    return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, true, ['decrypt']);
+  }
+
+  async function unlockWithPassword(password) {
+    const meta = cachedMeta || await loadCryptoMeta();
+    cachedMeta = meta;
+    const iterations = meta.iterations || ITERATIONS;
+    const slots = Array.isArray(meta.slots) ? meta.slots : [];
+    if (!slots.length) throw new Error('no password slots');
+
+    let dataKey;
+    let slotId;
+    for (const slot of slots) {
+      try {
+        dataKey = await unwrapDataKey(password, slot, iterations);
+        slotId = slot.id;
+        break;
+      } catch {
+        // try next slot
+      }
+    }
+    if (!dataKey) throw new Error('invalid password');
+
+    await verifyDataKey(dataKey, meta);
+    writeSession({
+      v: 2,
+      fingerprint: metaFingerprint(meta),
+      slotId,
+      key: bytesToBase64(new Uint8Array(await crypto.subtle.exportKey('raw', dataKey))),
+    });
+    cachedKey = dataKey;
+    return dataKey;
   }
 
   function ensureOverlayStyles() {
@@ -159,7 +194,7 @@
     gate.innerHTML = `
       <form novalidate>
         <h1>Аккаунтинг</h1>
-        <p>Доступ по общему паролю. После входа пароль хранится только в этой вкладке.</p>
+        <p>Введите один из выданных паролей. После входа он хранится только в этой вкладке.</p>
         <label for="dashboard-auth-password">Пароль</label>
         <input id="dashboard-auth-password" name="password" type="password" autocomplete="current-password" required>
         <button type="submit">Открыть</button>
@@ -175,22 +210,6 @@
     if (gate) gate.hidden = true;
   }
 
-  async function unlockWithPassword(password) {
-    const meta = cachedMeta || await loadCryptoMeta();
-    cachedMeta = meta;
-    const iterations = meta.iterations || ITERATIONS;
-    const salt = base64ToBytes(meta.salt);
-    const key = await deriveKey(password, salt, iterations, true);
-    await verifyKey(key, meta);
-    writeSession({
-      salt: meta.salt,
-      iterations,
-      key: bytesToBase64(new Uint8Array(await crypto.subtle.exportKey('raw', key))),
-    });
-    cachedKey = key;
-    return key;
-  }
-
   async function ensureUnlocked() {
     if (!isStatic()) return null;
     if (cachedKey) return cachedKey;
@@ -199,18 +218,18 @@
     unlockPromise = (async () => {
       cachedMeta = await loadCryptoMeta();
       const session = readSession();
-      if (session) {
-        const key = await importSessionKey(session, cachedMeta);
-        if (key) {
-          try {
-            await verifyKey(key, cachedMeta);
-            cachedKey = key;
-            hideGate();
-            return key;
-          } catch {
-            clearSession();
-          }
+      if (session?.v === 2 && session.key && session.fingerprint === metaFingerprint(cachedMeta)) {
+        try {
+          const key = await importDataKey(session.key);
+          await verifyDataKey(key, cachedMeta);
+          cachedKey = key;
+          hideGate();
+          return key;
+        } catch {
+          clearSession();
         }
+      } else if (session) {
+        clearSession();
       }
 
       const gate = showGate();

@@ -1,9 +1,50 @@
 {
-  "v": 1,
+  "v": 2,
   "kdf": "PBKDF2-SHA-256",
   "iterations": 310000,
-  "salt": "hhXVQRKCTsm4E7vPGtIzdQ==",
+  "slots": [
+    {
+      "id": "p1",
+      "salt": "yTCNVh23qWlml6+cRBnnyg==",
+      "wrapped": {
+        "v": 1,
+        "alg": "AES-GCM",
+        "iv": "DffvcPvpPJ5XQTKp",
+        "ciphertext": "jvUAhQXyiG8MZzUxMklINfPiHNJ9WSojZjBmJb9P8/b8gqUKvE1OPAFYwscaEN4R"
+      }
+    },
+    {
+      "id": "p2",
+      "salt": "NUeFHZZEeJjasMDdkF08Dg==",
+      "wrapped": {
+        "v": 1,
+        "alg": "AES-GCM",
+        "iv": "tfYj5qistvXawx8e",
+        "ciphertext": "fBph3DUskeBboFtm6MtGSwxesJtNFmhW9wDtFa/ITusQfyFSjTKZHeeJwC1NlctG"
+      }
+    },
+    {
+      "id": "p3",
+      "salt": "lCDgmM+Dk4YRApDmPkr4oA==",
+      "wrapped": {
+        "v": 1,
+        "alg": "AES-GCM",
+        "iv": "dS0PQjdwAs+48FEV",
+        "ciphertext": "wge20J2rln4uB796WdSfHLKcPo/zMPhR6yCl4z5TQRcqe81KEjaBH9TgfXTQcAOh"
+      }
+    },
+    {
+      "id": "p4",
+      "salt": "BPW2JgVJgW3cDdD964TVmg==",
+      "wrapped": {
+        "v": 1,
+        "alg": "AES-GCM",
+        "iv": "sf89aoT7TR3vtcaq",
+        "ciphertext": "erxhEdcjqA5bfnTG40IrWzku9t/IBdw1XDhhpXaOpJaat9KhDi/Ov9lS+We7STze"
+      }
+    }
+  ],
   "verifier": "./data/verifier.enc",
-  "createdAt": "2026-11-26T15:19:20.144Z",
+  "createdAt": "2026-11-26T15:46:46.566Z",
   "fingerprint": "6855e19fcfeb"
 }
