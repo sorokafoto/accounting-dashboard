@@ -1,25 +1,69 @@
 'use strict';
 
-const body = document.querySelector('tbody');
-const template = body.firstElementChild.cloneNode(true);
-const sortButtons = Array.from(document.querySelectorAll('.sort-button'));
+const body = document.querySelector('#monthly-table tbody');
+const template = body?.firstElementChild?.cloneNode(true) ?? null;
+const sortButtons = Array.from(document.querySelectorAll('#monthly-table .sort-button'));
 const refreshButton = document.getElementById('refresh');
 const refreshStatus = document.getElementById('refresh-status');
 const summaryCards = document.querySelectorAll('.summary-card');
+const debtRows = document.getElementById('debt-rows');
+const debtTariffRows = document.getElementById('debt-tariff-rows');
+const debtSortButtons = Array.from(document.querySelectorAll('[data-debt-sort]'));
+const debtTariffLabels = new Map([
+  [1, '~300 ₽'],
+  [2, '~599 ₽'],
+  ['1', '~300 ₽'],
+  ['2', '~599 ₽'],
+]);
+const debtPeriodControls = document.getElementById('debt-period');
+const debtFilterControls = document.getElementById('debt-status-filters');
+const debtChart = document.getElementById('debt-chart');
+const debtChartFrame = document.getElementById('debt-combo-frame');
+const debtCanvas = document.getElementById('debt-combo-canvas');
+const debtPointList = document.getElementById('debt-chart-points');
+const debtTooltip = document.getElementById('debt-chart-tooltip');
+const debtChartDetail = document.getElementById('debt-chart-detail');
+const debtChartEmpty = document.getElementById('debt-chart-empty');
 const monthNames = new Intl.DateTimeFormat('ru-RU', { month: 'long', timeZone: 'UTC' });
-const moscowStampParts = new Intl.DateTimeFormat('ru-RU', {
-  day: 'numeric', month: 'long', year: 'numeric',
-  hour: '2-digit', minute: '2-digit',
-  hourCycle: 'h23', timeZone: 'Europe/Moscow',
-});
+const weekDay = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const dateTick = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+const monthTick = new Intl.DateTimeFormat('ru-RU', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 const integer = new Intl.NumberFormat('ru-RU');
+const money = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const signed = new Intl.NumberFormat('ru-RU', { signDisplay: 'exceptZero' });
 const percent = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 const metricColumns = new Map([
   [1, 'total'], [2, 'trial'], [3, 'active'], [5, 'paymentError'], [6, 'syncError'], [7, 'disabled'],
 ]);
+const debtStatusLinks = {
+  active: '/active',
+  trial: '/trial',
+  payment_error: '/payment-error',
+  sync_failed: '/sync-failed',
+  disabled: '/disabled',
+};
+const debtStatusOrder = {
+  active: 1,
+  trial: 2,
+  payment_error: 3,
+  sync_failed: 4,
+  disabled: 5,
+};
+const debtStatusKeys = ['active', 'trial', 'payment_error', 'sync_failed', 'disabled'];
+const debtPeriodLabels = {
+  week: { delta: 'К прошлой неделе' },
+  month: { delta: 'К прошлому месяцу' },
+};
 let sortColumn = 0;
 let ascending = true;
+let debtSortKey = 'status';
+let debtAscending = true;
+let debtSnapshot = null;
+let debtPeriod = debtPeriodControls?.querySelector('[aria-pressed="true"]')?.dataset.period ?? 'month';
+let debtSelectedStatuses = new Set(debtStatusKeys);
+let debtPoints = [];
+let debtSelectedPoint;
+let debtHoveredPoint;
 
 function countAt(row, column) {
   return Number(row.cells[column].querySelector('.metric > span').textContent.replace(/\s/g, ''));
@@ -45,24 +89,16 @@ function sortRows() {
   body.replaceChildren(...rows.map(({ row }) => row));
 }
 
-sortButtons.forEach((button, index) => {
-  button.addEventListener('click', () => {
-    ascending = index === sortColumn ? !ascending : index === 0;
-    sortColumn = index;
-    sortButtons.forEach((control, column) => {
-      const heading = control.closest('th');
-      const icon = control.querySelector('.sort-icon');
-      if (column === sortColumn) {
-        heading.setAttribute('aria-sort', ascending ? 'ascending' : 'descending');
-        icon.textContent = ascending ? '↑' : '↓';
-      } else {
-        heading.removeAttribute('aria-sort');
-        icon.textContent = '↕';
-      }
+if (body && template) {
+  sortButtons.forEach((button, index) => {
+    button.addEventListener('click', () => {
+      ascending = index === sortColumn ? !ascending : index === 0;
+      sortColumn = index;
+      DashboardRuntime.setTableSort(sortButtons, sortButtons[sortColumn], ascending);
+      sortRows();
     });
-    sortRows();
   });
-});
+}
 
 function renderRow(row, previous, firstShown) {
   const element = template.cloneNode(true);
@@ -112,32 +148,494 @@ function displaySummary(summary) {
   }
 }
 
-function formatMoscowStamp(date) {
-  const parts = Object.fromEntries(
-    moscowStampParts.formatToParts(date).filter(part => part.type !== 'literal').map(part => [part.type, part.value]),
+function debtTariffLabel(tariff) {
+  if (tariff === null || tariff === undefined || tariff === '') return 'Не указан';
+  return debtTariffLabels.get(tariff) ?? String(tariff);
+}
+
+function formatDebt(value) {
+  if (value === null || value === undefined) return '—';
+  return `${money.format(Number(value))} ₽`;
+}
+
+function debtSortValue(row) {
+  const amount = Number(row.debt) || 0;
+  if (debtSortKey === 'status') return debtStatusOrder[row.status] ?? 99;
+  if (debtSortKey === 'debt' || debtSortKey === 'share') return amount;
+  if (debtSortKey === 'salonsWithDebt') return Number(row.salonsWithDebt) || 0;
+  return amount;
+}
+
+function updateDebtSortHeaders() {
+  DashboardRuntime.setTableSort(
+    debtSortButtons,
+    debtSortButtons.find(button => button.dataset.debtSort === debtSortKey),
+    debtAscending,
   );
-  return `${parts.day} ${parts.month} ${parts.year} года, ${parts.hour}:${parts.minute} МСК`;
 }
 
-function formatDataAsOf(date) {
-  return `Данные на ${formatMoscowStamp(date)}`;
+function displayDebtTariff(debt = debtSnapshot) {
+  if (!debtTariffRows) return;
+  const rows = Array.isArray(debt?.tariffRows) ? debt.tariffRows : null;
+  if (!rows) {
+    debtTariffRows.replaceChildren();
+    const empty = document.createElement('tr');
+    empty.className = 'table-total';
+    empty.innerHTML = '<th scope="row">Всего</th><td>—</td><td>—</td><td>—</td>';
+    debtTariffRows.append(empty);
+    return;
+  }
+
+  const total = Number(debt.total) || rows.reduce((sum, row) => sum + (Number(row.debt) || 0), 0);
+  const totalSalons = rows.reduce((sum, row) => sum + (Number(row.salonsWithDebt) || 0), 0);
+  const fragment = document.createDocumentFragment();
+  const totalRow = document.createElement('tr');
+  totalRow.className = 'table-total';
+  totalRow.innerHTML = [
+    '<th scope="row">Всего</th>',
+    `<td>${formatDebt(total)}</td>`,
+    `<td>${DashboardRuntime.formatShare(total, total)}</td>`,
+    `<td>${integer.format(totalSalons)}</td>`,
+  ].join('');
+  for (const row of rows) {
+    const amount = Number(row.debt) || 0;
+    const share = DashboardRuntime.formatShare(amount, total);
+    const tr = document.createElement('tr');
+    tr.innerHTML = [
+      `<th scope="row">${debtTariffLabel(row.tariff)}</th>`,
+      `<td>${formatDebt(amount)}</td>`,
+      `<td>${share}</td>`,
+      `<td>${integer.format(Number(row.salonsWithDebt) || 0)}</td>`,
+    ].join('');
+    fragment.append(tr);
+  }
+
+  fragment.append(totalRow);
+  debtTariffRows.replaceChildren(fragment);
 }
 
-function displaySnapshot({ snapshot, before, rows, summary }) {
-  let total = before;
-  const months = rows.map(row => {
-    total += row.connected;
-    return { ...row, total };
+function displayDebt(debt = debtSnapshot) {
+  if (!debtRows) return;
+  debtSnapshot = debt && Array.isArray(debt.rows) ? debt : null;
+  if (!debtSnapshot) {
+    debtRows.replaceChildren();
+    const empty = document.createElement('tr');
+    empty.className = 'table-total';
+    empty.innerHTML = '<th scope="row">Всего</th><td>—</td><td>—</td><td>—</td>';
+    debtRows.append(empty);
+    updateDebtSortHeaders();
+    displayDebtTariff(null);
+    return;
+  }
+
+  const total = Number(debtSnapshot.total) || 0;
+  const totalSalons = debtSnapshot.rows.reduce(
+    (sum, row) => sum + (Number(row.salonsWithDebt) || 0),
+    0,
+  );
+  const sorted = [...debtSnapshot.rows].sort((a, b) => {
+    const left = debtSortValue(a);
+    const right = debtSortValue(b);
+    if (left === right) {
+      return String(a.status).localeCompare(String(b.status)) * (debtAscending ? 1 : -1);
+    }
+    return (left < right ? -1 : 1) * (debtAscending ? 1 : -1);
   });
-  const nextRows = months.slice(1).map((row, index) => renderRow(row, months[index], index === 0));
+
+  const fragment = document.createDocumentFragment();
+  const totalRow = document.createElement('tr');
+  totalRow.className = 'table-total';
+  totalRow.innerHTML = [
+    '<th scope="row">Всего</th>',
+    `<td>${formatDebt(total)}</td>`,
+    `<td>${DashboardRuntime.formatShare(total, total)}</td>`,
+    `<td>${integer.format(totalSalons)}</td>`,
+  ].join('');
+  for (const row of sorted) {
+    const amount = Number(row.debt) || 0;
+    const share = DashboardRuntime.formatShare(amount, total);
+    const href = debtStatusLinks[row.status];
+    const statusCell = href
+      ? `<a class="debt-status-link" href="${href}">${row.status}</a>`
+      : row.status;
+    const tr = document.createElement('tr');
+    tr.innerHTML = [
+      `<th scope="row">${statusCell}</th>`,
+      `<td>${formatDebt(amount)}</td>`,
+      `<td>${share}</td>`,
+      `<td>${integer.format(Number(row.salonsWithDebt) || 0)}</td>`,
+    ].join('');
+    fragment.append(tr);
+  }
+
+  fragment.append(totalRow);
+  debtRows.replaceChildren(fragment);
+  updateDebtSortHeaders();
+  displayDebtTariff(debtSnapshot);
+}
+
+debtSortButtons.forEach(button => {
+  button.addEventListener('click', () => {
+    const key = button.dataset.debtSort;
+    debtAscending = key === debtSortKey ? !debtAscending : key === 'status';
+    debtSortKey = key;
+    displayDebt();
+  });
+});
+
+function formatChange(change) {
+  return change === null ? '—' : signed.format(change).replace('-', '−');
+}
+
+function debtAmount(byStatus) {
+  if (!byStatus) return null;
+  return debtStatusKeys.reduce(
+    (sum, status) => sum + (debtSelectedStatuses.has(status) ? Number(byStatus[status]) || 0 : 0),
+    0,
+  );
+}
+
+function debtSeries() {
+  return debtSnapshot?.[debtPeriod === 'week' ? 'weeks' : 'months'] ?? [];
+}
+
+function debtPeriodRange(point) {
+  if (debtPeriod === 'week') {
+    const start = new Date(`${point.week}T00:00:00Z`);
+    const end = new Date(start);
+    end.setUTCDate(end.getUTCDate() + 6);
+    return `${weekDay.format(start)}–${weekDay.format(end)}${point.current ? ' (текущая неделя)' : ''}`;
+  }
+  return monthTick.format(new Date(`${point.month}T00:00:00Z`)).replace(/\s*г\.$/, '')
+    + (point.current ? ' (текущий месяц)' : '');
+}
+
+function enrichDebtPoints(raw) {
+  let previous = null;
+  return raw.map(point => {
+    const amount = debtAmount(point.byStatus);
+    const delta = amount === null || previous === null ? null : amount - previous;
+    if (amount !== null) previous = amount;
+    return { ...point, amount, delta };
+  });
+}
+
+function debtAxisCeiling(maximum) {
+  if (maximum <= 0) return 1;
+  const roughStep = Math.max(1, maximum / 4);
+  const magnitude = 10 ** Math.floor(Math.log10(roughStep));
+  const step = [1, 2, 2.5, 5, 10].map(size => size * magnitude).find(size => size >= roughStep);
+  return step * 4;
+}
+
+function debtTraceLine(context, points) {
+  context.beginPath();
+  context.moveTo(points[0].x, points[0].y);
+  for (let index = 1; index < points.length; index++) {
+    const before = points[index - 1];
+    const after = points[index];
+    const center = (before.x + after.x) / 2;
+    context.bezierCurveTo(center, before.y, center, after.y, after.x, after.y);
+  }
+}
+
+function debtTraceSegments(context, points, baseline, color) {
+  const segments = [[]];
+  for (const point of points) {
+    const segment = segments.at(-1);
+    if (point.y !== null) segment.push(point);
+    else if (segment.length) segments.push([]);
+  }
+  context.strokeStyle = color;
+  context.fillStyle = color;
+  context.lineWidth = 2.5;
+  for (const segment of segments.filter(points => points.length > 1)) {
+    const first = segment[0];
+    const last = segment.at(-1);
+    debtTraceLine(context, segment);
+    context.lineTo(last.x, baseline);
+    context.lineTo(first.x, baseline);
+    context.closePath();
+    context.globalAlpha = 0.14;
+    context.fill();
+    context.globalAlpha = 1;
+    debtTraceLine(context, segment);
+    context.stroke();
+  }
+  for (const segment of segments.filter(points => points.length === 1)) {
+    context.beginPath();
+    context.arc(segment[0].x, segment[0].y, 3, 0, 2 * Math.PI);
+    context.fill();
+  }
+}
+
+function drawDebtChart() {
+  if (!debtCanvas || !debtChartFrame || !debtPointList) return;
+  const width = debtCanvas.clientWidth;
+  const height = debtCanvas.clientHeight;
+  const observed = debtPoints.flatMap((point, index) => point.amount === null ? [] : [index]);
+  if (!observed.length || !width || !height) {
+    const context = debtCanvas.getContext('2d');
+    if (context) {
+      debtCanvas.width = Math.round(width * (window.devicePixelRatio || 1));
+      debtCanvas.height = Math.round(height * (window.devicePixelRatio || 1));
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.clearRect(0, 0, debtCanvas.width, debtCanvas.height);
+    }
+    return;
+  }
+
+  const density = window.devicePixelRatio || 1;
+  debtCanvas.width = Math.round(width * density);
+  debtCanvas.height = Math.round(height * density);
+  const context = debtCanvas.getContext('2d');
+  context.scale(density, density);
+
+  const styles = getComputedStyle(debtChartFrame);
+  const color = token => styles.getPropertyValue(token).trim();
+  const normalFont = `12px ${styles.fontFamily || 'sans-serif'}`;
+  const labelFont = `600 ${normalFont}`;
+  const left = debtPointList.offsetLeft;
+  const right = left + debtPointList.clientWidth;
+  const stepX = (right - left) / debtPoints.length;
+  const top = 22;
+  const bottom = height - 22;
+  const leftMax = debtAxisCeiling(Math.max(...observed.map(index => debtPoints[index].amount)));
+  const areaY = amount => bottom - amount / leftMax * (bottom - top);
+  const points = debtPoints.map((point, index) => ({
+    x: left + (index + 0.5) * stepX,
+    y: point.amount === null ? null : areaY(point.amount),
+  }));
+
+  const activeKey = debtHoveredPoint ?? debtSelectedPoint;
+  const activeIndex = debtPoints.findIndex(point => point[debtPeriod] === activeKey);
+  if (activeIndex >= 0) {
+    context.fillStyle = color('--pending');
+    context.fillRect(left + activeIndex * stepX, top, stepX, bottom - top);
+  }
+
+  context.font = normalFont;
+  context.textBaseline = 'middle';
+  context.textAlign = 'right';
+  for (let tick = 0; tick <= 4; tick++) {
+    const value = leftMax * tick / 4;
+    const y = areaY(value);
+    context.beginPath();
+    context.strokeStyle = color('--rule');
+    context.moveTo(left, y);
+    context.lineTo(right, y);
+    context.stroke();
+    context.fillStyle = color('--muted');
+    context.fillText(integer.format(Math.round(value)), left - 8, y);
+  }
+
+  debtTraceSegments(context, points, bottom, color('--chart-line') || color('--accent'));
+  const first = observed[0];
+  const peak = observed.reduce(
+    (best, index) => debtPoints[index].amount >= debtPoints[best].amount ? index : best,
+    first,
+  );
+  context.textAlign = 'center';
+  context.font = labelFont;
+  context.fillStyle = color('--accent');
+  const labels = new Map();
+  for (const index of new Set([observed.at(-1), peak, first])) {
+    const text = formatDebt(debtPoints[index].amount);
+    const halfWidth = context.measureText(text).width / 2;
+    const x = Math.min(Math.max(points[index].x, left + halfWidth), right - halfWidth);
+    const start = x - halfWidth;
+    const end = x + halfWidth;
+    const overlaps = [...labels.values()].some(label => start < label.end + 8 && end > label.start - 8);
+    if (!overlaps) labels.set(index, { text, x, start, end });
+  }
+  for (const index of observed) {
+    const point = points[index];
+    const label = labels.get(index);
+    context.beginPath();
+    context.arc(point.x, point.y, label ? 3 : 2, 0, 2 * Math.PI);
+    context.fill();
+    if (label) context.fillText(label.text, label.x, point.y - 11);
+  }
+
+  context.font = normalFont;
+  context.fillStyle = color('--muted');
+  debtPoints.forEach((point, index) => {
+    const date = new Date(`${point[debtPeriod]}T00:00:00Z`);
+    const label = debtPeriod === 'month'
+      ? monthTick.format(date).replace(/\s*г\.$/, '')
+      : dateTick.format(date);
+    context.fillText(label + (point.current ? '*' : ''), points[index].x, height - 8);
+  });
+}
+
+function debtSourceLabel(point) {
+  if (point.amount === null) return null;
+  if (point.source === 'snapshot') return 'срез';
+  if (point.source === 'estimate') return 'оценка';
+  return null;
+}
+
+function describeDebtPoint(point) {
+  if (point.amount === null) return `${debtPeriodRange(point)} · Нет данных`;
+  const labels = debtPeriodLabels[debtPeriod];
+  const source = debtSourceLabel(point);
+  const sourceBit = source ? ` · ${source}` : '';
+  return `${debtPeriodRange(point)} · ${formatDebt(point.amount)} · ${labels.delta} ${formatChange(point.delta)}${sourceBit}`;
+}
+
+function showDebtTooltip(control, point) {
+  debtHoveredPoint = point[debtPeriod];
+  document.getElementById('debt-tooltip-period').textContent = debtPeriodRange(point);
+  const source = debtSourceLabel(point);
+  document.getElementById('debt-tooltip-amount').textContent = point.amount === null
+    ? 'Долг —'
+    : `Долг ${formatDebt(point.amount)}${source ? ` (${source})` : ''}`;
+  document.getElementById('debt-tooltip-delta').textContent =
+    `${debtPeriodLabels[debtPeriod].delta} ${formatChange(point.delta)}`;
+  document.getElementById('debt-tooltip-note').textContent = point.source === 'snapshot' && point.snapshot
+    ? DashboardRuntime.formatDataAsOf(new Date(point.snapshot))
+    : point.source === 'estimate'
+      ? 'Оценка по оплатам и звонкам × текущий тариф.'
+      : 'За этот период данных нет.';
+  debtTooltip.hidden = false;
+  const target = debtPointList.offsetLeft + control.offsetLeft + control.offsetWidth / 2;
+  const min = debtChart.scrollLeft + 6;
+  const max = debtChart.scrollLeft + debtChart.clientWidth - debtTooltip.offsetWidth - 6;
+  debtTooltip.style.left = `${Math.max(min, Math.min(target - debtTooltip.offsetWidth / 2, max))}px`;
+  drawDebtChart();
+}
+
+function hideDebtTooltip() {
+  debtTooltip.hidden = true;
+  debtHoveredPoint = undefined;
+  drawDebtChart();
+}
+
+function updateDebtFilterButtons() {
+  if (!debtFilterControls) return;
+  const allOn = debtStatusKeys.every(status => debtSelectedStatuses.has(status));
+  for (const button of debtFilterControls.querySelectorAll('.flow-toggle')) {
+    if (button.dataset.debtFilter === 'all') {
+      button.setAttribute('aria-pressed', allOn ? 'true' : 'false');
+    } else if (button.dataset.status) {
+      button.setAttribute('aria-pressed', debtSelectedStatuses.has(button.dataset.status) ? 'true' : 'false');
+    }
+  }
+}
+
+function renderDebtChart() {
+  if (!debtPointList || !debtChart) return;
+  debtPoints = enrichDebtPoints(debtSeries());
+  const hasData = debtPoints.some(point => point.amount !== null);
+  debtChart.hidden = !hasData;
+  if (debtChartDetail) debtChartDetail.hidden = !hasData;
+  if (debtChartEmpty) {
+    debtChartEmpty.hidden = hasData;
+    debtChartEmpty.textContent = debtSnapshot?.estimateUnavailable
+      ? 'Оценку построить не удалось. Будут видны только живые срезы после обновления.'
+      : 'Не удалось построить оценку и нет сохранённых срезов.';
+  }
+  if (!hasData) {
+    debtPointList.replaceChildren();
+    drawDebtChart();
+    if (debtChartDetail) debtChartDetail.textContent = '';
+    return;
+  }
+
+  debtChartFrame.style.minWidth = `${Math.max(440, debtPoints.length * 52 + 104)}px`;
+  const selected = debtPoints.find(point => point[debtPeriod] === debtSelectedPoint)
+    ?? debtPoints.find(point => point.amount !== null && point.current)
+    ?? debtPoints.filter(point => point.amount !== null).at(-1);
+
+  const buttons = debtPoints.map(point => {
+    const control = document.createElement('button');
+    control.type = 'button';
+    control.className = 'debt-chart-point';
+    control.dataset.period = point[debtPeriod];
+    control.setAttribute('aria-label', describeDebtPoint(point));
+    control.setAttribute('aria-pressed', point === selected ? 'true' : 'false');
+    control.addEventListener('click', () => {
+      debtSelectedPoint = point[debtPeriod];
+      for (const item of debtPointList.children) {
+        item.setAttribute('aria-pressed', item.dataset.period === debtSelectedPoint ? 'true' : 'false');
+      }
+      if (debtChartDetail) debtChartDetail.textContent = describeDebtPoint(point);
+      drawDebtChart();
+    });
+    control.addEventListener('mouseenter', () => showDebtTooltip(control, point));
+    control.addEventListener('mouseleave', hideDebtTooltip);
+    control.addEventListener('focus', () => showDebtTooltip(control, point));
+    control.addEventListener('blur', hideDebtTooltip);
+    return control;
+  });
+  debtPointList.replaceChildren(...buttons);
+  debtSelectedPoint = selected?.[debtPeriod];
+  if (debtChartDetail) debtChartDetail.textContent = selected ? describeDebtPoint(selected) : '';
+  requestAnimationFrame(drawDebtChart);
+}
+
+function displayDebtChart(debt = debtSnapshot) {
+  if (debt && (Array.isArray(debt.weeks) || Array.isArray(debt.months))) {
+    debtSnapshot = { ...debtSnapshot, ...debt };
+  }
+  updateDebtFilterButtons();
+  renderDebtChart();
+}
+
+if (debtPeriodControls) {
+  debtPeriodControls.addEventListener('click', event => {
+    const button = event.target.closest('[data-period]');
+    if (!button) return;
+    const period = button.dataset.period;
+    if (period === debtPeriod) return;
+    debtPeriod = period;
+    debtSelectedPoint = undefined;
+    for (const control of debtPeriodControls.querySelectorAll('.flow-toggle')) {
+      control.setAttribute('aria-pressed', control.dataset.period === debtPeriod ? 'true' : 'false');
+    }
+    renderDebtChart();
+  });
+}
+
+if (debtFilterControls) {
+  debtFilterControls.addEventListener('click', event => {
+    const button = event.target.closest('.flow-toggle');
+    if (!button) return;
+    if (button.dataset.debtFilter === 'all') {
+      const allOn = debtStatusKeys.every(status => debtSelectedStatuses.has(status));
+      debtSelectedStatuses = allOn ? new Set() : new Set(debtStatusKeys);
+    } else if (button.dataset.status) {
+      if (debtSelectedStatuses.has(button.dataset.status)) debtSelectedStatuses.delete(button.dataset.status);
+      else debtSelectedStatuses.add(button.dataset.status);
+    }
+    updateDebtFilterButtons();
+    renderDebtChart();
+  });
+}
+
+window.addEventListener('resize', () => {
+  if (debtPoints.length) drawDebtChart();
+});
+
+function displaySnapshot({ snapshot, before, rows, summary, debt }) {
   const date = new Date(snapshot);
-  body.replaceChildren(...nextRows);
-  sortRows();
+  if (body && template && Array.isArray(rows)) {
+    let total = before;
+    const months = rows.map(row => {
+      total += row.connected;
+      return { ...row, total };
+    });
+    const nextRows = months.slice(1).map((row, index) => renderRow(row, months[index], index === 0));
+    body.replaceChildren(...nextRows);
+    sortRows();
+  }
   if (summary) displaySummary(summary);
+  displayDebt(debt);
+  displayDebtChart(debt);
   const cohortSnapshot = document.getElementById('cohort-snapshot');
   if (cohortSnapshot) {
     cohortSnapshot.dateTime = date.toISOString();
-    cohortSnapshot.textContent = formatDataAsOf(date);
+    cohortSnapshot.textContent = DashboardRuntime.formatDataAsOf(date);
   }
 }
 
@@ -151,10 +649,7 @@ async function refreshSnapshot(preferCache = false) {
     if (DashboardRuntime.isStatic()) DashboardRuntime.showStaticStamp(data);
     else refreshStatus.textContent = updated ? 'Срез обновлён' : '';
   } catch {
-    refreshStatus.setAttribute('data-error', '');
-    refreshStatus.textContent = DashboardRuntime.isStatic()
-      ? 'Не удалось расшифровать срез.'
-      : 'БД недоступна. Показан предыдущий срез.';
+    DashboardRuntime.showSnapshotError(refreshStatus, !DashboardRuntime.isStatic());
   } finally {
     refreshButton.disabled = false;
   }
@@ -173,5 +668,5 @@ if (DashboardRuntime.isStatic()) {
   });
   DashboardRuntime.loadSnapshot(null, { preferCache: true })
     .then(({ data }) => { if (data && !refreshStarted) displaySnapshot(data); })
-    .catch(() => {});
+    .catch(() => { if (!refreshStarted) DashboardRuntime.showSnapshotError(refreshStatus, true); });
 }

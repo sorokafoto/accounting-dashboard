@@ -1,5 +1,9 @@
 'use strict';
 
+const { csvCell } = DashboardRuntime;
+
+const { statusLabel: originLabel, flowBuckets, fillBreakdownRows } = AccountingStatusCharts;
+
 const refresh = document.getElementById('refresh');
 const refreshStatus = document.getElementById('refresh-status');
 const report = document.getElementById('report');
@@ -18,35 +22,32 @@ const topPaysRows = document.getElementById('top-pays-rows');
 const salonRows = document.getElementById('salon-rows');
 const downloadSalons = document.getElementById('download-salons');
 const salonSortButtons = Array.from(document.querySelectorAll('[data-salon-sort]'));
-const salonPagination = document.getElementById('salon-pagination');
-const salonPageInfo = document.getElementById('salon-page-info');
 const salonPrev = document.getElementById('salon-prev');
 const salonNext = document.getElementById('salon-next');
 const salonsPerPage = 25;
 const flowGrid = document.getElementById('flow-grid');
 const flowScroll = document.getElementById('flows-scroll');
-const flowDetail = document.getElementById('flow-detail');
+const transitionMix = document.getElementById('transition-mix');
+const transitionEmpty = document.getElementById('transition-empty');
+const enteredFromRows = document.getElementById('entered-from-rows');
+const exitedToRows = document.getElementById('exited-to-rows');
+const pathOutcomeRows = document.getElementById('path-outcome-rows');
+const pathOutcomeSortButtons = Array.from(document.querySelectorAll('[data-path-outcome-sort]'));
+const monthlyRows = document.getElementById('monthly-rows');
+const monthlyTemplate = monthlyRows.firstElementChild.cloneNode(true);
+const monthlySortButtons = Array.from(document.querySelectorAll('[data-monthly-sort]'));
 const integer = new Intl.NumberFormat('ru-RU');
 const money = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
 const salonCollator = new Intl.Collator('ru-RU', { numeric: true, sensitivity: 'base' });
 const signed = new Intl.NumberFormat('ru-RU', { signDisplay: 'exceptZero' });
 const percent = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const moscowStampParts = new Intl.DateTimeFormat('ru-RU', {
-  day: 'numeric', month: 'long', year: 'numeric',
-  hour: '2-digit', minute: '2-digit',
-  hourCycle: 'h23', timeZone: 'Europe/Moscow',
-});
-
-function formatMoscowStamp(date) {
-  const parts = Object.fromEntries(
-    moscowStampParts.formatToParts(date).filter(part => part.type !== 'literal').map(part => [part.type, part.value]),
-  );
-  return `${parts.day} ${parts.month} ${parts.year} года, ${parts.hour}:${parts.minute} МСК`;
-}
-
-function formatDataAsOf(date) {
-  return `Данные на ${formatMoscowStamp(date)}`;
-}
+const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+const monthNames = new Intl.DateTimeFormat('ru-RU', { month: 'long', timeZone: 'UTC' });
+const monthlyMetricColumns = new Map([
+  [1, 'total'], [2, 'trial'], [3, 'active'], [5, 'paymentError'], [6, 'syncError'], [7, 'disabled'],
+]);
+let monthlySortColumn = 0;
+let monthlyAscending = true;
 
 const exportDate = new Intl.DateTimeFormat('sv-SE', {
   year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Moscow',
@@ -62,16 +63,87 @@ const statusLabels = {
 const tariffLabels = new Map([
   [1, '~300 ₽'], [2, '~599 ₽'], ['1', '~300 ₽'], ['2', '~599 ₽'],
 ]);
-const staffBucketOrder = ['0', '1-2', '3-5', '6-10', '11-20', '21+'];
+const staffBucketOrder = ['0', '1-2', '3-5', '6-10', '11-20', '21-30', '31-40', '41-50', '51-60', '61-70', '71-80', '81-90', '91-100', '101+'];
 const staffBucketLabels = new Map([
   ['0', '0'],
   ['1-2', '1–2'],
   ['3-5', '3–5'],
   ['6-10', '6–10'],
   ['11-20', '11–20'],
-  ['21+', '21+'],
+  ['21-30', '21–30'],
+  ['31-40', '31–40'],
+  ['41-50', '41–50'],
+  ['51-60', '51–60'],
+  ['61-70', '61–70'],
+  ['71-80', '71–80'],
+  ['81-90', '81–90'],
+  ['91-100', '91–100'],
+  ['101+', '101+'],
 ]);
 const numericSalonSorts = new Set(['employees', 'daysInStatus', 'tariff', 'revenue', 'successPays', 'debt']);
+const OUTCOMES = ['has_visit', 'known_no_visit', 'partial_unknown', 'no_bookings_covered', 'insufficient'];
+const OUTCOME_LABELS = {
+  has_visit: 'Есть состоявшийся визит',
+  known_no_visit: 'Записи есть, визитов нет',
+  partial_unknown: 'Записи есть, визит ещё не наступил',
+  no_bookings_covered: 'Салон active, записей от Алики нет',
+  insufficient: 'Данных недостаточно',
+};
+const SPECIALTIES = [
+  'barber', 'nails', 'epilation', 'cosmetology', 'massage_spa',
+  'brows_lashes', 'hair', 'beauty', 'multi', 'unknown',
+];
+const SPECIALTY_LABELS = {
+  barber: 'Барбершоп',
+  nails: 'Ногти',
+  epilation: 'Эпиляция',
+  cosmetology: 'Косметология',
+  massage_spa: 'Массаж и SPA',
+  brows_lashes: 'Брови и ресницы',
+  hair: 'Парикмахерская',
+  beauty: 'Салон красоты',
+  multi: 'Несколько направлений',
+  unknown: 'Специализация неизвестна',
+};
+const TENURE_BUCKETS = ['0-7', '8-14', '15-28', '29-60', '61-90', '91+'];
+const TENURE_LABELS = {
+  '0-7': '0–7', '8-14': '8–14', '15-28': '15–28',
+  '29-60': '29–60', '61-90': '61–90', '91+': '91+',
+};
+const VOLUME_BUCKETS = ['0', '1-30', '31-100', '101-250', '251-500', '501+', 'insufficient'];
+const VOLUME_LABELS = {
+  '0': '0', '1-30': '1–30', '31-100': '31–100', '101-250': '101–250',
+  '251-500': '251–500', '501+': '501+', insufficient: 'Недостаточно данных',
+};
+const PRICE_BUCKETS = [
+  'lt-1000', '1000-1499', '1500-1999', '2000-2499', '2500-3499', '3500-4999', '5000+',
+];
+const PRICE_LABELS = {
+  'lt-1000': '< 1 000 ₽',
+  '1000-1499': '1 000–1 499 ₽',
+  '1500-1999': '1 500–1 999 ₽',
+  '2000-2499': '2 000–2 499 ₽',
+  '2500-3499': '2 500–3 499 ₽',
+  '3500-4999': '3 500–4 999 ₽',
+  '5000+': '5 000+ ₽',
+};
+const priceSortButtons = Array.from(document.querySelectorAll('[data-price-sort]'));
+let priceSortColumn = 'price';
+let priceSortAscending = true;
+let multiSpecialtyExpanded = false;
+
+function priceBucketOf(salon) {
+  if (!salon.priceEligible) return null;
+  const value = Number(salon.priceMedian);
+  if (Number.isNaN(value)) return null;
+  if (value < 1000) return 'lt-1000';
+  if (value < 1500) return '1000-1499';
+  if (value < 2000) return '1500-1999';
+  if (value < 2500) return '2000-2499';
+  if (value < 3500) return '2500-3499';
+  if (value < 5000) return '3500-4999';
+  return '5000+';
+}
 let selectedStatus;
 let hoveredStatus;
 let statusPoints = [];
@@ -83,7 +155,13 @@ let selectedFlow;
 let salonSnapshot;
 let salonSortColumn = 'revenue';
 let salonSortAscending = false;
+let pathOutcomeSnapshot = [];
+let pathOutcomeSortColumn = 'episodes';
+let pathOutcomeSortAscending = false;
 let salonPage = 1;
+let tenureMode = 'connect';
+let slicePriceSpecialty = '';
+let listFilter = null;
 
 function formatChange(change) {
   return change === null ? '—' : signed.format(change).replace('-', '−');
@@ -122,7 +200,15 @@ function staffBucket(employees) {
   if (count <= 5) return '3-5';
   if (count <= 10) return '6-10';
   if (count <= 20) return '11-20';
-  return '21+';
+  if (count <= 30) return '21-30';
+  if (count <= 40) return '31-40';
+  if (count <= 50) return '41-50';
+  if (count <= 60) return '51-60';
+  if (count <= 70) return '61-70';
+  if (count <= 80) return '71-80';
+  if (count <= 90) return '81-90';
+  if (count <= 100) return '91-100';
+  return '101+';
 }
 
 function weekRange(week) {
@@ -290,7 +376,7 @@ function showTooltip(control, week) {
   document.getElementById('tooltip-count').textContent = `Салонов ${week.count === null ? '—' : integer.format(week.count)}`;
   document.getElementById('tooltip-delta').textContent = `${statusLabels[statusPeriod].delta} ${formatChange(week.delta)}`;
   document.getElementById('tooltip-note').textContent = week.snapshot
-    ? formatDataAsOf(new Date(week.snapshot)) : 'За этот период среза нет.';
+    ? DashboardRuntime.formatDataAsOf(new Date(week.snapshot)) : 'За этот период среза нет.';
   tooltip.hidden = false;
   const target = statusList.offsetLeft + control.offsetLeft + control.offsetWidth / 2;
   const min = chart.scrollLeft + 6;
@@ -354,18 +440,120 @@ function selectStatus(week) {
   drawChart();
 }
 
-function flowBuckets(days, period) {
-  if (period === 'day') return days.map(day => ({ ...day, key: day.day }));
-  const weeks = new Map();
-  for (const day of days) {
-    const week = weeks.get(day.week) ?? { key: day.week, entered: 0, exited: 0, days: 0, partial: false };
-    week.entered += day.entered;
-    week.exited += day.exited;
-    week.days++;
-    week.partial ||= day.partial;
-    weeks.set(day.week, week);
+function formatDuration(seconds) {
+  if (seconds === null || seconds === undefined) return '—';
+  if (seconds < 3600) return `${decimal.format(seconds / 60)} мин`;
+  if (seconds < 86400) return `${decimal.format(seconds / 3600)} ч`;
+  return `${decimal.format(seconds / 86400)} дн`;
+}
+
+function pathOutcomeChainKey(outcome) {
+  return `${originLabel(outcome.prevStatus ?? 'unknown')} → ${originLabel(outcome.nextStatus ?? 'unknown')}`;
+}
+
+function sortedPathOutcomes(outcomes) {
+  const total = outcomes.reduce((sum, outcome) => sum + Number(outcome.episodes || 0), 0);
+  const direction = pathOutcomeSortAscending ? 1 : -1;
+  return outcomes.map(outcome => {
+    const episodes = Number(outcome.episodes || 0);
+    return {
+      outcome,
+      episodes,
+      share: total ? episodes / total : 0,
+      duration: outcome.medianSeconds == null ? null : Number(outcome.medianSeconds),
+      chain: pathOutcomeChainKey(outcome),
+    };
+  }).sort((left, right) => {
+    let cmp = 0;
+    if (pathOutcomeSortColumn === 'chain') cmp = salonCollator.compare(left.chain, right.chain);
+    else if (pathOutcomeSortColumn === 'episodes' || pathOutcomeSortColumn === 'share') {
+      cmp = left.episodes - right.episodes;
+    } else if (pathOutcomeSortColumn === 'duration') {
+      if (left.duration == null && right.duration == null) cmp = 0;
+      else if (left.duration == null) cmp = 1;
+      else if (right.duration == null) cmp = -1;
+      else cmp = left.duration - right.duration;
+    }
+    if (cmp === 0) {
+      const byEpisodes = right.episodes - left.episodes;
+      if (byEpisodes) return byEpisodes;
+      return salonCollator.compare(left.chain, right.chain);
+    }
+    return cmp * direction;
+  });
+}
+
+function updatePathOutcomeSortIndicators() {
+  DashboardRuntime.setTableSort(
+    pathOutcomeSortButtons,
+    pathOutcomeSortButtons.find(button => button.dataset.pathOutcomeSort === pathOutcomeSortColumn),
+    pathOutcomeSortAscending,
+  );
+}
+
+function renderPathOutcomes(outcomes = pathOutcomeSnapshot) {
+  pathOutcomeSnapshot = outcomes ?? [];
+  const empty = !pathOutcomeSnapshot.length;
+  document.getElementById('path-outcome-table').hidden = empty;
+  document.getElementById('path-outcomes-empty').hidden = !empty;
+  updatePathOutcomeSortIndicators();
+  if (empty) {
+    pathOutcomeRows.replaceChildren();
+    return;
   }
-  return Array.from(weeks.values(), week => ({ ...week, partial: week.partial || week.days < 7 }));
+  const rows = sortedPathOutcomes(pathOutcomeSnapshot).map(({ outcome, episodes, share }) => {
+    const row = document.createElement('tr');
+    const chain = document.createElement('th');
+    chain.scope = 'row';
+    chain.className = 'text-start';
+    const chainLayout = document.createElement('span');
+    chainLayout.className = 'outcome-chain';
+    const from = document.createElement('span');
+    from.className = 'outcome-chain-from';
+    from.textContent = originLabel(outcome.prevStatus ?? 'unknown');
+    const mid = document.createElement('span');
+    mid.className = 'outcome-chain-mid';
+    mid.textContent = '→ active →';
+    const to = document.createElement('span');
+    to.className = 'outcome-chain-to';
+    to.textContent = originLabel(outcome.nextStatus ?? 'unknown');
+    chainLayout.append(from, mid, to);
+    chain.append(chainLayout);
+    const episodesCell = document.createElement('td');
+    episodesCell.className = 'num-cell';
+    episodesCell.textContent = integer.format(episodes);
+    const shareCell = document.createElement('td');
+    shareCell.className = 'num-cell';
+    shareCell.textContent = `${percent.format(100 * share)} %`;
+    const duration = document.createElement('td');
+    duration.className = 'num-cell';
+    duration.textContent = formatDuration(outcome.medianSeconds);
+    row.append(chain, episodesCell, shareCell, duration);
+    return row;
+  });
+  pathOutcomeRows.replaceChildren(...rows);
+}
+
+function handlePathOutcomeSort(event) {
+  const column = event.currentTarget.dataset.pathOutcomeSort;
+  pathOutcomeSortAscending = column === pathOutcomeSortColumn
+    ? !pathOutcomeSortAscending
+    : column === 'chain';
+  pathOutcomeSortColumn = column;
+  renderPathOutcomes();
+}
+
+function renderTransitionBreakdown(flow) {
+  if (!transitionMix || !transitionEmpty) return;
+  const enteredFrom = flow?.enteredFrom || [];
+  const exitedTo = flow?.exitedTo || [];
+  const entered = Number(flow?.entered || 0);
+  const exited = Number(flow?.exited || 0);
+  const hasData = entered + exited > 0;
+  transitionMix.hidden = !hasData;
+  transitionEmpty.hidden = hasData;
+  fillBreakdownRows(enteredFromRows, enteredFrom, entered);
+  fillBreakdownRows(exitedToRows, exitedTo, exited);
 }
 
 function describeFlow(flow) {
@@ -379,7 +567,7 @@ function selectFlow(flow) {
   for (const control of flowGrid.children) {
     control.setAttribute('aria-pressed', String(control.dataset.period === selectedFlow));
   }
-  flowDetail.textContent = describeFlow(flow);
+  renderTransitionBreakdown(flow);
 }
 
 function flowArm(direction, count, scale) {
@@ -417,12 +605,14 @@ function renderFlows() {
   });
   flowGrid.replaceChildren(...controls);
   flowScroll.hidden = !selected;
-  flowDetail.hidden = !selected;
   document.getElementById('flows-empty').hidden = Boolean(selected);
   if (selected) {
     selectFlow(selected);
     const control = controls[periods.indexOf(selected)];
     flowScroll.scrollLeft = control.offsetLeft + (control.offsetWidth - flowScroll.clientWidth) / 2;
+  } else if (transitionMix && transitionEmpty) {
+    transitionMix.hidden = true;
+    transitionEmpty.hidden = true;
   }
 }
 
@@ -598,12 +788,485 @@ function appendSalonDetail(cell, value) {
   cell.append(detail);
 }
 
+function medianOf(values) {
+  const list = values.filter(v => v != null && !Number.isNaN(Number(v))).map(Number).sort((a, b) => a - b);
+  if (!list.length) return null;
+  const mid = Math.floor(list.length / 2);
+  return list.length % 2 ? list[mid] : (list[mid - 1] + list[mid]) / 2;
+}
+
+function outcomeDisplayLabel(salon) {
+  if (salon.outcome === 'insufficient'
+      && Number(salon.alikaApptTotal ?? 0) === 0
+      && salon.coverageOk === false) {
+    return 'Нет наблюдаемых записей';
+  }
+  return salon.outcomeLabel || OUTCOME_LABELS[salon.outcome] || salon.outcome;
+}
+
+function baseSliceSalons() {
+  return salonSnapshot?.salons ?? [];
+}
+
+function listedSalons() {
+  let salons = baseSliceSalons();
+  if (!listFilter) return salons;
+  if (listFilter.ids) {
+    const ids = new Set(listFilter.ids);
+    return salons.filter(salon => ids.has(salon.organizationId));
+  }
+  if (listFilter.specialty) salons = salons.filter(s => s.specialty === listFilter.specialty);
+  if (listFilter.specialtyMix === 'other') {
+    const top = new Set(listFilter.topMixes ?? []);
+    salons = salons.filter(s => !top.has(specialtyMixKey(s)));
+  } else if (listFilter.specialtyMix) {
+    salons = salons.filter(s => specialtyMixKey(s) === listFilter.specialtyMix);
+  }
+  if (listFilter.outcome) salons = salons.filter(s => s.outcome === listFilter.outcome);
+  if (listFilter.tenureBucket) {
+    salons = salons.filter(s => s[listFilter.tenureAxis] === listFilter.tenureBucket);
+  }
+  if (listFilter.volumeBucket) salons = salons.filter(s => s.volumeBucket === listFilter.volumeBucket);
+  if (listFilter.priceBucket) {
+    salons = salons.filter(s => priceBucketOf(s) === listFilter.priceBucket);
+    if (listFilter.priceSpecialty) salons = salons.filter(s => s.specialty === listFilter.priceSpecialty);
+  }
+  return salons;
+}
+
+function setListFilter(next, label, { scroll = true } = {}) {
+  listFilter = next;
+  salonPage = 1;
+  const chip = document.getElementById('list-filter-chip');
+  const text = document.getElementById('list-filter-label');
+  chip.hidden = !next;
+  text.textContent = next ? `Выборка · ${label}` : '';
+  renderSlices();
+  renderSalons();
+  if (scroll && next) {
+    const title = document.getElementById('salons-title');
+    title.focus({ preventScroll: true });
+    title.scrollIntoView({ block: 'start' });
+  }
+}
+
+function clearListFilter() {
+  setListFilter(null, '', { scroll: false });
+  document.getElementById('salons-title').focus({ preventScroll: true });
+}
+
+function setSalonRowAction(row, open, { title = '', selected = false } = {}) {
+  const heading = row.querySelector('th');
+  const label = heading.textContent.trim().replace(/^[▾▸]\s*/, '');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'row-action';
+  button.textContent = `${title || label} →`;
+  button.setAttribute('aria-label', `Открыть салоны: ${label}`);
+  button.addEventListener('click', open);
+  if (title) heading.append(button);
+  else heading.replaceChildren(button);
+  row.classList.add('table-action-row');
+  row.dataset.selected = String(selected);
+  row.addEventListener('click', event => {
+    if (!event.target.closest('a, button')) open();
+  });
+}
+
+function fillSliceFilters(salons) {
+  const specialtySelect = document.getElementById('slice-price-specialty');
+  const specialties = SPECIALTIES.filter(id => salons.some(s => s.specialty === id));
+  const options = [new Option('Все', '')];
+  for (const id of specialties) {
+    options.push(new Option(SPECIALTY_LABELS[id] ?? id, id));
+  }
+  specialtySelect.replaceChildren(...options);
+  specialtySelect.value = specialties.includes(slicePriceSpecialty) || slicePriceSpecialty === ''
+    ? slicePriceSpecialty
+    : '';
+  slicePriceSpecialty = specialtySelect.value;
+}
+
+function specialtyGroups(salons) {
+  const bySpecialty = new Map();
+  for (const id of SPECIALTIES) bySpecialty.set(id, []);
+  for (const salon of salons) {
+    const key = SPECIALTIES.includes(salon.specialty) ? salon.specialty : 'unknown';
+    bySpecialty.get(key).push(salon);
+  }
+  return SPECIALTIES
+    .map(id => ({ id, salons: bySpecialty.get(id) }))
+    .filter(row => row.salons.length > 0);
+}
+
+function specialtyMixKey(salon) {
+  return [...new Set((salon.specialtyNiches ?? [])
+    .filter(niche => niche && niche !== 'multi' && niche !== 'unknown'))]
+    .sort((left, right) => SPECIALTIES.indexOf(left) - SPECIALTIES.indexOf(right)
+      || salonCollator.compare(left, right))
+    .join('\0');
+}
+
+function specialtyMixLabel(key) {
+  if (!key) return 'Без уточнения';
+  const parts = key.split('\0').map(id => SPECIALTY_LABELS[id] ?? id);
+  if (parts.length === 1) return parts[0];
+  if (parts.length === 2) return `${parts[0]} · ${parts[1]}`;
+  return parts.join(' · ');
+}
+
+function multiMixBreakdown(multiSalons) {
+  const counts = new Map();
+  for (const salon of multiSalons) {
+    const key = specialtyMixKey(salon);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const ranked = [...counts.entries()]
+    .sort((left, right) => right[1] - left[1]
+      || salonCollator.compare(specialtyMixLabel(left[0]), specialtyMixLabel(right[0])));
+  const top = ranked.slice(0, 5).map(([key, count]) => ({ key, count, label: specialtyMixLabel(key) }));
+  const topKeys = new Set(top.map(row => row.key));
+  const otherCount = multiSalons.filter(salon => !topKeys.has(specialtyMixKey(salon))).length;
+  return {
+    top,
+    topKeys,
+    otherCount,
+    hasOtherMixes: ranked.length > top.length,
+  };
+}
+
+function renderSpecialtyShare(salons) {
+  const body = document.getElementById('specialty-share-rows');
+  const empty = document.getElementById('specialty-share-empty');
+  const total = salons.length;
+  if (!total) {
+    body.replaceChildren();
+    empty.hidden = false;
+    return;
+  }
+  empty.hidden = true;
+  const rows = specialtyGroups(salons)
+    .map(row => ({ id: row.id, count: row.salons.length, salons: row.salons }))
+    .sort((left, right) => right.count - left.count
+      || salonCollator.compare(SPECIALTY_LABELS[left.id], SPECIALTY_LABELS[right.id]));
+  const items = [];
+  for (const row of rows) {
+    const tr = document.createElement('tr');
+    const isMulti = row.id === 'multi';
+    const pressed = listFilter?.specialty === row.id && !listFilter?.specialtyMix;
+    if (isMulti) {
+      tr.classList.add('specialty-parent-row');
+      const name = document.createElement('th');
+      name.scope = 'row';
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'specialty-toggle row-action';
+      toggle.setAttribute('aria-expanded', String(multiSpecialtyExpanded));
+      const caret = document.createElement('span');
+      caret.className = 'specialty-caret';
+      caret.setAttribute('aria-hidden', 'true');
+      caret.textContent = multiSpecialtyExpanded ? '▾' : '▸';
+      toggle.append(caret, document.createTextNode(SPECIALTY_LABELS[row.id]));
+      toggle.addEventListener('click', event => {
+        event.stopPropagation();
+        const restoreFocus = document.activeElement === toggle;
+        multiSpecialtyExpanded = !multiSpecialtyExpanded;
+        renderSpecialtyShare(salons);
+        if (restoreFocus) body.querySelector('.specialty-toggle').focus({ preventScroll: true });
+      });
+      name.append(toggle);
+      const count = document.createElement('td');
+      count.textContent = integer.format(row.count);
+      const share = document.createElement('td');
+      share.textContent = `${percent.format(100 * row.count / total)} %`;
+      tr.append(name, count, share);
+    } else {
+      tr.innerHTML = `
+        <th scope="row">${SPECIALTY_LABELS[row.id]}</th>
+        <td>${integer.format(row.count)}</td>
+        <td>${percent.format(100 * row.count / total)} %</td>`;
+    }
+    const open = () => setListFilter({ specialty: row.id }, `Направление: ${SPECIALTY_LABELS[row.id]}`);
+    setSalonRowAction(tr, open, { title: isMulti ? 'Салоны' : '', selected: pressed });
+    items.push(tr);
+
+    if (isMulti && multiSpecialtyExpanded) {
+      const { top, topKeys, otherCount, hasOtherMixes } = multiMixBreakdown(row.salons);
+      for (const mix of top) {
+        const child = document.createElement('tr');
+        child.className = 'specialty-child-row';
+        child.innerHTML = `
+          <th scope="row">${mix.label}</th>
+          <td>${integer.format(mix.count)}</td>
+          <td>${percent.format(100 * mix.count / total)} %</td>`;
+        const openChild = () => setListFilter(
+          { specialty: 'multi', specialtyMix: mix.key, topMixes: [...topKeys] },
+          `Несколько направлений · ${mix.label}`,
+        );
+        setSalonRowAction(child, openChild, {
+          selected: listFilter?.specialty === 'multi' && listFilter?.specialtyMix === mix.key,
+        });
+        items.push(child);
+      }
+      if (hasOtherMixes || otherCount > 0) {
+        const child = document.createElement('tr');
+        child.className = 'specialty-child-row';
+        child.innerHTML = `
+          <th scope="row">Другие сочетания</th>
+          <td>${integer.format(otherCount)}</td>
+          <td>${percent.format(100 * otherCount / total)} %</td>`;
+        const openChild = () => setListFilter(
+          { specialty: 'multi', specialtyMix: 'other', topMixes: [...topKeys] },
+          'Несколько направлений · Другие сочетания',
+        );
+        setSalonRowAction(child, openChild, {
+          selected: listFilter?.specialty === 'multi' && listFilter?.specialtyMix === 'other',
+        });
+        items.push(child);
+      }
+    }
+  }
+  body.replaceChildren(...items);
+}
+
+function renderSpecialtyOutcome(salons) {
+  const chartRoot = document.getElementById('specialty-outcome-chart');
+  const legend = document.getElementById('specialty-outcome-legend');
+  const empty = document.getElementById('specialty-outcome-empty');
+  legend.replaceChildren(...OUTCOMES.map(outcome => {
+    const item = document.createElement('li');
+    const swatch = document.createElement('span');
+    swatch.className = 'stack-seg';
+    swatch.dataset.outcome = outcome;
+    item.append(swatch, document.createTextNode(OUTCOME_LABELS[outcome]));
+    return item;
+  }));
+  if (!salons.length) {
+    chartRoot.replaceChildren();
+    empty.hidden = false;
+    return;
+  }
+  empty.hidden = true;
+  const rows = specialtyGroups(salons);
+  chartRoot.replaceChildren(...rows.map(row => {
+    const total = row.salons.length;
+    const counts = Object.fromEntries(OUTCOMES.map(outcome => [
+      outcome,
+      row.salons.filter(s => s.outcome === outcome).length,
+    ]));
+    const medRevenue = medianOf(row.salons.map(revenueOf));
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'stack-row-button';
+    button.setAttribute('aria-label', `${SPECIALTY_LABELS[row.id]} · ${integer.format(total)} салонов`);
+    const tip = OUTCOMES.map(outcome => {
+      const count = counts[outcome];
+      const share = total ? percent.format(100 * count / total) : '0';
+      return `${OUTCOME_LABELS[outcome]}: ${integer.format(count)} (${share} %)`;
+    }).join('\n');
+    button.title = tip;
+    const label = document.createElement('span');
+    label.className = 'stack-label';
+    label.textContent = SPECIALTY_LABELS[row.id];
+    const track = document.createElement('span');
+    track.className = 'stack-track';
+    for (const outcome of OUTCOMES) {
+      const count = counts[outcome];
+      if (!count) continue;
+      const seg = document.createElement('span');
+      seg.className = 'stack-seg';
+      seg.dataset.outcome = outcome;
+      seg.style.flex = String(count);
+      seg.title = `${OUTCOME_LABELS[outcome]}: ${integer.format(count)} (${percent.format(100 * count / total)} %)`;
+      track.append(seg);
+    }
+    const meta = document.createElement('span');
+    meta.className = 'stack-meta';
+    meta.textContent = `${integer.format(total)} · ${formatMoney(medRevenue)}`;
+    button.append(label, track, meta);
+    button.addEventListener('click', () => {
+      setListFilter({ specialty: row.id }, `Направление: ${SPECIALTY_LABELS[row.id]}`);
+    });
+    const wrap = document.createElement('div');
+    wrap.className = 'stack-row';
+    wrap.append(button);
+    return wrap;
+  }));
+}
+
+function renderOutcomeTable(salons) {
+  const total = salons.length;
+  const body = document.getElementById('outcome-rows');
+  const rows = OUTCOMES.map(outcome => {
+    const group = salons.filter(s => s.outcome === outcome);
+    const apptTotal = group.reduce((sum, s) => sum + Number(s.alikaApptTotal ?? 0), 0);
+    const arrived = group.reduce((sum, s) => sum + Number(s.alikaApptArrived ?? 0), 0);
+    const notArrived = group.reduce((sum, s) => sum + Number(s.alikaApptNotArrived ?? 0), 0);
+    const cancelled = group.reduce((sum, s) => sum + Number(s.alikaApptCancelled ?? 0), 0);
+    const pending = group.reduce((sum, s) => sum + Number(s.alikaApptPending ?? 0), 0);
+    const denom = arrived + notArrived;
+    const rate = denom ? `${percent.format(100 * arrived / denom)} % (${integer.format(arrived)}/${integer.format(denom)})` : '—';
+    const label = outcome === 'insufficient'
+      ? (() => {
+        const noObs = group.filter(s => Number(s.alikaApptTotal ?? 0) === 0 && s.coverageOk === false).length;
+        return noObs === group.length && group.length
+          ? 'Нет наблюдаемых записей'
+          : OUTCOME_LABELS[outcome];
+      })()
+      : OUTCOME_LABELS[outcome];
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <th scope="row">${label}</th>
+      <td>${integer.format(group.length)}</td>
+      <td>${total ? `${percent.format(100 * group.length / total)} %` : '—'}</td>
+      <td>${integer.format(apptTotal)}</td>
+      <td>${integer.format(arrived)}</td>
+      <td>${rate}</td>
+      <td>${integer.format(cancelled)}</td>
+      <td>${integer.format(pending)}</td>`;
+    const open = () => setListFilter({ outcome }, `Исход: ${label}`);
+    setSalonRowAction(tr, open, { selected: listFilter?.outcome === outcome });
+    return tr;
+  });
+  body.replaceChildren(...rows);
+}
+
+function renderTenureTable(salons) {
+  const key = tenureMode === 'active' ? 'activeTenureBucket' : 'tenureBucket';
+  const body = document.getElementById('tenure-rows');
+  body.replaceChildren(...TENURE_BUCKETS.map(bucket => {
+    const group = salons.filter(s => s[key] === bucket);
+    const withVisit = group.filter(s => s.outcome === 'has_visit').length;
+    const medRevenue = medianOf(group.map(revenueOf));
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <th scope="row">${TENURE_LABELS[bucket]}</th>
+      <td>${integer.format(group.length)}</td>
+      <td>${group.length ? `${percent.format(100 * withVisit / group.length)} %` : '—'}</td>
+      <td class="num-cell">${formatMoney(medRevenue)}</td>`;
+    const open = () => setListFilter(
+      { tenureBucket: bucket, tenureAxis: key },
+      `${tenureMode === 'active' ? 'Дней в active' : 'С подключения'}: ${TENURE_LABELS[bucket]}`,
+    );
+    setSalonRowAction(tr, open, { selected: listFilter?.tenureBucket === bucket && listFilter.tenureAxis === key });
+    return tr;
+  }));
+}
+
+function renderVolumeBars(salons) {
+  const root = document.getElementById('volume-bars');
+  const maxCount = Math.max(1, ...VOLUME_BUCKETS.map(bucket => salons.filter(s => s.volumeBucket === bucket).length));
+  root.replaceChildren(...VOLUME_BUCKETS.map(bucket => {
+    const group = salons.filter(s => s.volumeBucket === bucket);
+    const mastersMed = medianOf(group.map(s => s.mastersWithVisits28));
+    const wrap = document.createElement('div');
+    wrap.className = 'volume-row';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'volume-row-button';
+    button.setAttribute('aria-label', `${VOLUME_LABELS[bucket]} · ${integer.format(group.length)} салонов`);
+    const label = document.createElement('span');
+    label.className = 'stack-label';
+    label.textContent = VOLUME_LABELS[bucket];
+    const track = document.createElement('span');
+    track.className = 'volume-track';
+    const fill = document.createElement('span');
+    fill.className = 'volume-fill';
+    fill.style.width = `${100 * group.length / maxCount}%`;
+    track.append(fill);
+    const meta = document.createElement('span');
+    meta.className = 'volume-meta';
+    meta.textContent = `${integer.format(group.length)} · мастера ${mastersMed == null ? '—' : integer.format(Math.round(mastersMed))}`;
+    button.append(label, track, meta);
+    button.addEventListener('click', () => {
+      setListFilter({ volumeBucket: bucket }, `Объём: ${VOLUME_LABELS[bucket]}`);
+    });
+    wrap.append(button);
+    return wrap;
+  }));
+}
+
+function renderPriceTable(salons) {
+  const scoped = slicePriceSpecialty
+    ? salons.filter(s => s.specialty === slicePriceSpecialty)
+    : salons;
+  const eligible = scoped.filter(s => s.priceEligible);
+  const total = eligible.length;
+  const rows = PRICE_BUCKETS.map((bucket, index) => {
+    const group = eligible.filter(s => priceBucketOf(s) === bucket);
+    const withVisit = group.filter(s => s.outcome === 'has_visit').length;
+    return {
+      bucket,
+      index,
+      salons: group.length,
+      share: total ? group.length / total : 0,
+      visitShare: group.length ? withVisit / group.length : null,
+      withVisit,
+    };
+  });
+  const direction = priceSortAscending ? 1 : -1;
+  rows.sort((left, right) => {
+    let cmp = 0;
+    if (priceSortColumn === 'price') cmp = left.index - right.index;
+    else if (priceSortColumn === 'salons') cmp = left.salons - right.salons;
+    else if (priceSortColumn === 'share') cmp = left.share - right.share;
+    else if (priceSortColumn === 'visitShare') {
+      const a = left.visitShare;
+      const b = right.visitShare;
+      if (a == null && b == null) cmp = 0;
+      else if (a == null) cmp = 1;
+      else if (b == null) cmp = -1;
+      else cmp = a - b;
+    }
+    if (cmp === 0) cmp = left.index - right.index;
+    return cmp * direction;
+  });
+  DashboardRuntime.setTableSort(
+    priceSortButtons,
+    priceSortButtons.find(button => button.dataset.priceSort === priceSortColumn),
+    priceSortAscending,
+  );
+  const body = document.getElementById('price-rows');
+  body.replaceChildren(...rows.map(row => {
+    const tr = document.createElement('tr');
+    const visitShareText = row.visitShare == null
+      ? '—'
+      : `${percent.format(100 * row.visitShare)} %`;
+    tr.innerHTML = `
+      <th scope="row">${PRICE_LABELS[row.bucket]}</th>
+      <td class="num-cell">${integer.format(row.salons)}</td>
+      <td class="num-cell">${total ? `${percent.format(100 * row.share)} %` : '—'}</td>
+      <td class="num-cell">${visitShareText}</td>`;
+    const open = () => setListFilter(
+      { priceBucket: row.bucket, priceSpecialty: slicePriceSpecialty },
+      `Цена по прайсу: ${PRICE_LABELS[row.bucket]}${slicePriceSpecialty ? ` · ${SPECIALTY_LABELS[slicePriceSpecialty]}` : ''}`,
+    );
+    setSalonRowAction(tr, open, { selected: listFilter?.priceBucket === row.bucket && listFilter.priceSpecialty === slicePriceSpecialty });
+    return tr;
+  }));
+}
+
+function handlePriceSort(event) {
+  const column = event.currentTarget.dataset.priceSort;
+  priceSortAscending = column === priceSortColumn ? !priceSortAscending : column === 'price';
+  priceSortColumn = column;
+  renderPriceTable(baseSliceSalons());
+}
+
+function renderSlices() {
+  const salons = baseSliceSalons();
+  renderSpecialtyShare(salons);
+  renderSpecialtyOutcome(salons);
+  renderOutcomeTable(salons);
+  renderTenureTable(salons);
+  renderVolumeBars(salons);
+  renderPriceTable(salons);
+}
+
 function renderSalons() {
-  const { salons } = salonSnapshot;
-  const pageCount = Math.ceil(salons.length / salonsPerPage);
-  salonPage = Math.min(salonPage, Math.max(pageCount, 1));
-  const start = (salonPage - 1) * salonsPerPage;
-  const end = Math.min(start + salonsPerPage, salons.length);
+  const salons = listedSalons();
+  const { page, start, end } = DashboardRuntime.renderSalonPage(salons.length, salonPage, salonsPerPage, { filtered: Boolean(listFilter) });
+  salonPage = page;
   const rows = document.createDocumentFragment();
   for (const salon of sortedSalons(salons).slice(start, end)) {
     const row = document.createElement('tr');
@@ -622,10 +1285,10 @@ function renderSalons() {
     tariff.textContent = tariffLabel(salon.tariff);
     const employees = document.createElement('td');
     employees.className = 'num-cell';
-    employees.textContent = integer.format(salon.employees ?? 0);
+    employees.textContent = DashboardRuntime.formatCount(salon.employees);
     const days = document.createElement('td');
-    days.className = 'status-days';
-    days.textContent = salon.daysInStatus === null ? '—' : integer.format(salon.daysInStatus);
+    days.className = 'num-cell';
+    days.textContent = DashboardRuntime.formatCount(salon.daysInStatus);
     const revenue = document.createElement('td');
     revenue.className = 'num-cell';
     revenue.textContent = formatMoney(revenueOf(salon));
@@ -644,14 +1307,6 @@ function renderSalons() {
     rows.append(row);
   }
   salonRows.replaceChildren(rows);
-  downloadSalons.disabled = salons.length === 0;
-  document.getElementById('salons-scroll').hidden = salons.length === 0;
-  document.getElementById('salons-empty').hidden = salons.length > 0;
-  salonPagination.hidden = pageCount <= 1;
-  salonPrev.disabled = salonPage <= 1;
-  salonNext.disabled = salonPage >= pageCount;
-  salonPageInfo.textContent = salonPagination.hidden ? ''
-    : `Страница ${integer.format(salonPage)} из ${integer.format(pageCount)} · ${integer.format(start + 1)}–${integer.format(end)} из ${integer.format(salons.length)}`;
 }
 
 function handleSalonSort(event) {
@@ -659,50 +1314,39 @@ function handleSalonSort(event) {
   salonSortAscending = column === salonSortColumn ? !salonSortAscending : false;
   salonSortColumn = column;
   salonPage = 1;
-  for (const button of salonSortButtons) {
-    const heading = button.closest('th');
-    const icon = button.querySelector('.sort-icon');
-    if (button.dataset.salonSort === salonSortColumn) {
-      heading.setAttribute('aria-sort', salonSortAscending ? 'ascending' : 'descending');
-      icon.textContent = salonSortAscending ? '↑' : '↓';
-    } else {
-      heading.removeAttribute('aria-sort');
-      icon.textContent = '↕';
-    }
-  }
+  DashboardRuntime.setTableSort(
+    salonSortButtons,
+    salonSortButtons.find(button => button.dataset.salonSort === salonSortColumn),
+    salonSortAscending,
+  );
   renderSalons();
 }
 
-function csvCell(value, forceText = false) {
-  const text = String(value ?? '');
-  const protectedText = text && (forceText || /^\s*[=+\-@]|^[\t\r\n]/.test(text)) ? `'${text}` : text;
-  return `"${protectedText.replaceAll('"', '""')}"`;
-}
-
 function handleSalonsDownload() {
-  const { salons, date } = salonSnapshot;
+  const { date } = salonSnapshot;
+  const salons = listedSalons();
   const headers = [
     'Салон', 'Город', 'CRM', 'CRM id', 'Тариф', 'Сотрудники', 'Дней в active',
-    'Выручка 28д', 'Success 28д', 'Выручка всё время', 'Success всё время',
-    'Долг', 'Адрес', 'organization_id',
+    'Дней с подключения', 'Специализация', 'Исход', 'Записи Алики', 'Визиты Алики',
+    'Визиты салона 28д', 'Цена по прайсу', 'Выручка 28д', 'Success 28д',
+    'Выручка всё время', 'Success всё время', 'Долг', 'Адрес', 'organization_id',
   ];
   const lines = [headers.map(header => csvCell(header)).join(';')];
   for (const salon of sortedSalons(salons)) {
     lines.push([
       csvCell(salonName(salon)), csvCell(salon.city), csvCell(salon.crm), csvCell(salon.crmId, true),
       csvCell(tariffLabel(salon.tariff)), csvCell(salon.employees), csvCell(salon.daysInStatus),
+      csvCell(salon.daysSinceConnect),
+      csvCell(SPECIALTY_LABELS[salon.specialty] ?? salon.specialty),
+      csvCell(outcomeDisplayLabel(salon)),
+      csvCell(salon.alikaApptTotal), csvCell(salon.alikaApptArrived),
+      csvCell(salon.salonArrived28), csvCell(salon.priceEligible ? salon.priceMedian : ''),
       csvCell(salon.revenue28), csvCell(salon.successPays28),
       csvCell(salon.revenueAll), csvCell(salon.successPaysAll),
       csvCell(salon.debt), csvCell(salon.address), csvCell(salon.organizationId),
     ].join(';'));
   }
-  const file = new Blob(['\uFEFF', lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(file);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `active-${exportDate.format(date)}.csv`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  DashboardRuntime.downloadCsv(lines, `active-${exportDate.format(date)}.csv`);
 }
 
 function renderMoneyViews() {
@@ -714,15 +1358,94 @@ function renderMoneyViews() {
   document.getElementById('revenue-all').textContent = formatMoney(revenueAll);
   renderTops(salons);
   renderMix(salons, total);
+  fillSliceFilters(salons);
+  renderSlices();
   renderSalons();
 }
 
+function monthlyCountAt(row, column) {
+  return Number(row.cells[column].querySelector('.metric > span').textContent.replace(/\s/g, ''));
+}
+
+function monthlySortValue(row) {
+  if (monthlySortColumn === 0) return row.dataset.month;
+  if (monthlySortColumn === 4) {
+    const trial = monthlyCountAt(row, 2);
+    return trial ? monthlyCountAt(row, 3) / trial : null;
+  }
+  return monthlyCountAt(row, monthlySortColumn);
+}
+
+function sortMonthlyRows() {
+  const rows = Array.from(monthlyRows.rows, row => ({ row, value: monthlySortValue(row) }));
+  rows.sort((a, b) => {
+    if (a.value === b.value) return a.row.dataset.month.localeCompare(b.row.dataset.month);
+    if (a.value === null) return 1;
+    if (b.value === null) return -1;
+    return (a.value < b.value ? -1 : 1) * (monthlyAscending ? 1 : -1);
+  });
+  monthlyRows.replaceChildren(...rows.map(({ row }) => row));
+  DashboardRuntime.setTableSort(monthlySortButtons, monthlySortButtons[monthlySortColumn], monthlyAscending);
+}
+
+function renderMonthlyRow(row, previous, firstShown) {
+  const element = monthlyTemplate.cloneNode(true);
+  element.dataset.month = row.month;
+  const pending = row.trial < row.connected;
+  element.classList.toggle('pending', pending);
+  const label = monthNames.format(new Date(`${row.month}-01T00:00:00Z`));
+  const year = firstShown || row.month.endsWith('-01') ? ` ${row.month.slice(0, 4)}` : '';
+  element.cells[0].textContent = label[0].toUpperCase() + label.slice(1) + year;
+
+  for (const [column, key] of monthlyMetricColumns) {
+    const [value, delta] = element.cells[column].querySelector('.metric').children;
+    const cohortMetric = key === 'trial' || key === 'active';
+    const change = cohortMetric && (!row.trial || !previous.trial) ? null : row[key] - previous[key];
+    value.textContent = integer.format(row[key]);
+    delta.textContent = change === null ? '—' : signed.format(change).replace('-', '−');
+    delta.classList.toggle('increase', change > 0);
+    delta.classList.toggle('decrease', change < 0);
+  }
+
+  const conversion = element.cells[4];
+  if (row.trial) {
+    conversion.textContent = `${percent.format(100 * row.active / row.trial)}%`;
+    if (pending) {
+      const annotation = document.createElement('span');
+      annotation.className = 'conversion-value';
+      const marker = document.createElement('sup');
+      marker.textContent = '*';
+      annotation.append(conversion.textContent, marker);
+      conversion.replaceChildren(annotation);
+    }
+  } else {
+    conversion.textContent = '—';
+    conversion.setAttribute('aria-label', 'Пока нет данных');
+  }
+  return element;
+}
+
+function renderMonthlyTable(before, rows) {
+  let total = before ?? 0;
+  const months = (rows ?? []).map(row => {
+    total += row.connected;
+    return { ...row, total };
+  });
+  if (months.length < 2) {
+    monthlyRows.replaceChildren();
+    return;
+  }
+  const nextRows = months.slice(1).map((row, index) => renderMonthlyRow(row, months[index], index === 0));
+  monthlyRows.replaceChildren(...nextRows);
+  sortMonthlyRows();
+}
+
 function displayReport(data) {
-  const { snapshot, summary, active } = data;
+  const { snapshot, summary, active, before, rows } = data;
   const date = new Date(snapshot);
   const time = document.getElementById('snapshot');
   time.dateTime = date.toISOString();
-  time.textContent = formatDataAsOf(date);
+  time.textContent = DashboardRuntime.formatDataAsOf(date);
   document.getElementById('current-count').textContent = integer.format(summary.active);
   document.getElementById('success-bookings').textContent = integer.format(active.successBookings ?? 0);
   report.hidden = false;
@@ -730,8 +1453,10 @@ function displayReport(data) {
   renderStatus();
   journalDays = active.journalDays ?? [];
   renderFlows();
+  renderPathOutcomes(active.outcomes);
   salonSnapshot = { salons: active.salons ?? [], date };
   renderMoneyViews();
+  renderMonthlyTable(before, rows);
 }
 
 async function refreshReport(useCache = false) {
@@ -744,10 +1469,7 @@ async function refreshReport(useCache = false) {
     if (DashboardRuntime.isStatic()) DashboardRuntime.showStaticStamp(data);
     else refreshStatus.textContent = updated ? 'Срез обновлён' : '';
   } catch {
-    refreshStatus.setAttribute('data-error', '');
-    refreshStatus.textContent = report.hidden
-      ? (DashboardRuntime.isStatic() ? 'Не удалось расшифровать срез.' : 'Не удалось загрузить данные из БД.')
-      : 'БД недоступна. Показан предыдущий срез.';
+    DashboardRuntime.showSnapshotError(refreshStatus, !report.hidden);
   } finally {
     refresh.disabled = false;
   }
@@ -758,6 +1480,30 @@ downloadSalons.addEventListener('click', handleSalonsDownload);
 salonPrev.addEventListener('click', () => { salonPage -= 1; renderSalons(); });
 salonNext.addEventListener('click', () => { salonPage += 1; renderSalons(); });
 for (const button of salonSortButtons) button.addEventListener('click', handleSalonSort);
+for (const button of pathOutcomeSortButtons) button.addEventListener('click', handlePathOutcomeSort);
+for (const button of monthlySortButtons) {
+  button.addEventListener('click', () => {
+    const index = Number(button.dataset.monthlySort);
+    monthlyAscending = index === monthlySortColumn ? !monthlyAscending : index === 0;
+    monthlySortColumn = index;
+    sortMonthlyRows();
+  });
+}
+document.getElementById('list-filter-clear').addEventListener('click', clearListFilter);
+document.getElementById('slice-price-specialty').addEventListener('change', event => {
+  slicePriceSpecialty = event.target.value;
+  renderPriceTable(baseSliceSalons());
+});
+for (const button of priceSortButtons) button.addEventListener('click', handlePriceSort);
+for (const button of document.querySelectorAll('#tenure-mode [data-tenure-mode]')) {
+  button.addEventListener('click', () => {
+    tenureMode = button.dataset.tenureMode;
+    for (const option of document.querySelectorAll('#tenure-mode [data-tenure-mode]')) {
+      option.setAttribute('aria-pressed', String(option === button));
+    }
+    renderTenureTable(baseSliceSalons());
+  });
+}
 window.addEventListener('resize', () => {
   if (!report.hidden) drawChart();
 });

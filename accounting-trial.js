@@ -1,49 +1,40 @@
 'use strict';
 
+const { csvCell } = DashboardRuntime;
+
+const { statusLabel: originLabel, flowBuckets, fillBreakdownRows, aggregateBreakdown } = AccountingStatusCharts;
+
 const refresh = document.getElementById('refresh');
 const refreshStatus = document.getElementById('refresh-status');
 const report = document.getElementById('report');
 const statusList = document.getElementById('weeks');
-const statusDetail = document.getElementById('week-detail');
 const chart = document.getElementById('chart');
 const chartFrame = document.getElementById('combo-frame');
 const canvas = document.getElementById('combo-canvas');
 const tooltip = document.getElementById('chart-tooltip');
 const agingRows = document.getElementById('aging-rows');
-const crmRows = document.getElementById('crm-rows');
 const originRows = document.getElementById('origin-rows');
+const exitRows = document.getElementById('exit-rows');
+const outcomeRows = document.getElementById('outcome-rows');
+const outcomeSortButtons = Array.from(document.querySelectorAll('[data-outcome-sort]'));
 const salonRows = document.getElementById('salon-rows');
 const downloadSalons = document.getElementById('download-salons');
 const salonSortButtons = Array.from(document.querySelectorAll('[data-salon-sort]'));
-const salonPagination = document.getElementById('salon-pagination');
-const salonPageInfo = document.getElementById('salon-page-info');
 const salonPrev = document.getElementById('salon-prev');
 const salonNext = document.getElementById('salon-next');
 const salonsPerPage = 25;
 const flowGrid = document.getElementById('flow-grid');
 const flowScroll = document.getElementById('flows-scroll');
-const flowDetail = document.getElementById('flow-detail');
+const transitionMix = document.getElementById('transition-mix');
+const transitionEmpty = document.getElementById('transition-empty');
+const enteredFromRows = document.getElementById('entered-from-rows');
+const exitedToRows = document.getElementById('exited-to-rows');
 const integer = new Intl.NumberFormat('ru-RU');
 const salonCollator = new Intl.Collator('ru-RU', { numeric: true, sensitivity: 'base' });
 const signed = new Intl.NumberFormat('ru-RU', { signDisplay: 'exceptZero' });
 const percent = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
-const moscowStampParts = new Intl.DateTimeFormat('ru-RU', {
-  day: 'numeric', month: 'long', year: 'numeric',
-  hour: '2-digit', minute: '2-digit',
-  hourCycle: 'h23', timeZone: 'Europe/Moscow',
-});
 
-function formatMoscowStamp(date) {
-  const parts = Object.fromEntries(
-    moscowStampParts.formatToParts(date).filter(part => part.type !== 'literal').map(part => [part.type, part.value]),
-  );
-  return `${parts.day} ${parts.month} ${parts.year} года, ${parts.hour}:${parts.minute} МСК`;
-}
-
-function formatDataAsOf(date) {
-  return `Данные на ${formatMoscowStamp(date)}`;
-}
 const exportDate = new Intl.DateTimeFormat('sv-SE', {
   year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Moscow',
 });
@@ -75,16 +66,6 @@ const agingLabels = new Map([
   ['31+', '31+ дней'],
   ['unknown', 'Дата неизвестна'],
 ]);
-const originLabels = new Map([
-  ['created', 'Создание'],
-  ['active', 'active'],
-  ['sync_failed', 'sync_failed'],
-  ['payment_error', 'payment_error'],
-  ['disabled', 'disabled'],
-  ['trial', 'trial'],
-  ['missing_journal', 'Неизвестен'],
-  ['unknown', 'Неизвестен'],
-]);
 const tariffLabels = new Map([
   [1, '~300 ₽'],
   [2, '~599 ₽'],
@@ -107,6 +88,9 @@ let selectedFlow;
 let salonSnapshot;
 let salonSortColumn = 'daysInStatus';
 let salonSortAscending = false;
+let outcomeSnapshot = [];
+let outcomeSortColumn = 'episodes';
+let outcomeSortAscending = false;
 let salonPage = 1;
 
 function formatChange(change) {
@@ -278,7 +262,7 @@ function showTooltip(control, week) {
   document.getElementById('tooltip-count').textContent = `Салонов ${week.count === null ? '—' : integer.format(week.count)}`;
   document.getElementById('tooltip-delta').textContent = `${statusLabels[statusPeriod].delta} ${formatChange(week.delta)}`;
   document.getElementById('tooltip-note').textContent = week.snapshot
-    ? formatDataAsOf(new Date(week.snapshot)) : 'За этот период среза нет.';
+    ? DashboardRuntime.formatDataAsOf(new Date(week.snapshot)) : 'За этот период среза нет.';
   tooltip.hidden = false;
   const target = statusList.offsetLeft + control.offsetLeft + control.offsetWidth / 2;
   const min = chart.scrollLeft + 6;
@@ -303,7 +287,6 @@ function renderStatus() {
   statusPoints = statusSeries() ?? [];
   document.getElementById('stock-delta-label').textContent = statusLabels[statusPeriod].legend;
   chart.hidden = !statusPoints.some(week => week.count !== null);
-  statusDetail.hidden = chart.hidden;
   document.getElementById('chart-legend').hidden = chart.hidden;
   document.getElementById('chart-empty').hidden = !chart.hidden;
   const step = statusPeriod === 'day' ? 44 : 52;
@@ -333,27 +316,25 @@ function renderStatus() {
   if (selected) selectStatus(selected);
 }
 
+function renderTransitionBreakdown(flow) {
+  if (!transitionMix || !transitionEmpty) return;
+  const enteredFrom = flow?.enteredFrom || [];
+  const exitedTo = flow?.exitedTo || [];
+  const entered = Number(flow?.entered || 0);
+  const exited = Number(flow?.exited || 0);
+  const hasData = entered + exited > 0;
+  transitionMix.hidden = !hasData;
+  transitionEmpty.hidden = hasData;
+  fillBreakdownRows(enteredFromRows, enteredFrom, entered);
+  fillBreakdownRows(exitedToRows, exitedTo, exited);
+}
+
 function selectStatus(week) {
   selectedStatus = week[statusPeriod];
   for (const control of statusList.children) {
     control.setAttribute('aria-pressed', String(control.dataset.period === selectedStatus));
   }
-  statusDetail.textContent = describeStatus(week);
   drawChart();
-}
-
-function flowBuckets(days, period) {
-  if (period === 'day') return days.map(day => ({ ...day, key: day.day }));
-  const weeks = new Map();
-  for (const day of days) {
-    const week = weeks.get(day.week) ?? { key: day.week, entered: 0, exited: 0, days: 0, partial: false };
-    week.entered += day.entered;
-    week.exited += day.exited;
-    week.days++;
-    week.partial ||= day.partial;
-    weeks.set(day.week, week);
-  }
-  return Array.from(weeks.values(), week => ({ ...week, partial: week.partial || week.days < 7 }));
 }
 
 function describeFlow(flow) {
@@ -367,7 +348,7 @@ function selectFlow(flow) {
   for (const control of flowGrid.children) {
     control.setAttribute('aria-pressed', String(control.dataset.period === selectedFlow));
   }
-  flowDetail.textContent = describeFlow(flow);
+  renderTransitionBreakdown(flow);
 }
 
 function flowArm(direction, count, scale) {
@@ -405,7 +386,6 @@ function renderFlows() {
   });
   flowGrid.replaceChildren(...controls);
   flowScroll.hidden = !selected;
-  flowDetail.hidden = !selected;
   document.getElementById('flows-empty').hidden = Boolean(selected);
   if (selected) {
     selectFlow(selected);
@@ -434,10 +414,6 @@ connectPeriodSwitch('flow-period', period => {
   flowPeriod = period;
   renderFlows();
 });
-
-function originLabel(origin) {
-  return originLabels.get(origin) ?? origin;
-}
 
 function agingLabel(bucket) {
   return agingLabels.get(bucket) ?? bucket;
@@ -470,6 +446,113 @@ function formatSalonPhone(phone) {
 function formatMedianDays(value) {
   if (value === null || value === undefined) return '—';
   return Number.isInteger(value) ? integer.format(value) : decimal.format(value);
+}
+
+function formatDuration(seconds) {
+  if (seconds === null || seconds === undefined) return '—';
+  if (seconds < 3600) return `${decimal.format(seconds / 60)} мин`;
+  if (seconds < 86400) return `${decimal.format(seconds / 3600)} ч`;
+  return `${decimal.format(seconds / 86400)} дн`;
+}
+
+function chainStatusLabel(status) {
+  return originLabel(status);
+}
+
+function outcomeChainKey(outcome) {
+  return `${chainStatusLabel(outcome.prevStatus ?? 'unknown')} → ${chainStatusLabel(outcome.nextStatus ?? 'unknown')}`;
+}
+
+function sortedOutcomes(outcomes) {
+  const total = outcomes.reduce((sum, outcome) => sum + Number(outcome.episodes || 0), 0);
+  const direction = outcomeSortAscending ? 1 : -1;
+  return outcomes.map(outcome => {
+    const episodes = Number(outcome.episodes || 0);
+    return {
+      outcome,
+      episodes,
+      share: total ? episodes / total : 0,
+      duration: outcome.medianSeconds == null ? null : Number(outcome.medianSeconds),
+      chain: outcomeChainKey(outcome),
+    };
+  }).sort((left, right) => {
+    let cmp = 0;
+    if (outcomeSortColumn === 'chain') cmp = salonCollator.compare(left.chain, right.chain);
+    else if (outcomeSortColumn === 'episodes' || outcomeSortColumn === 'share') {
+      cmp = left.episodes - right.episodes;
+    } else if (outcomeSortColumn === 'duration') {
+      if (left.duration == null && right.duration == null) cmp = 0;
+      else if (left.duration == null) cmp = 1;
+      else if (right.duration == null) cmp = -1;
+      else cmp = left.duration - right.duration;
+    }
+    if (cmp === 0) {
+      const byEpisodes = right.episodes - left.episodes;
+      if (byEpisodes) return byEpisodes;
+      return salonCollator.compare(left.chain, right.chain);
+    }
+    return cmp * direction;
+  });
+}
+
+function updateOutcomeSortIndicators() {
+  DashboardRuntime.setTableSort(
+    outcomeSortButtons,
+    outcomeSortButtons.find(button => button.dataset.outcomeSort === outcomeSortColumn),
+    outcomeSortAscending,
+  );
+}
+
+function renderOutcomes(outcomes = outcomeSnapshot) {
+  outcomeSnapshot = outcomes ?? [];
+  const empty = !outcomeSnapshot.length;
+  document.getElementById('outcome-table').hidden = empty;
+  document.getElementById('outcomes-empty').hidden = !empty;
+  updateOutcomeSortIndicators();
+  if (empty) {
+    outcomeRows.replaceChildren();
+    return;
+  }
+  const rows = sortedOutcomes(outcomeSnapshot).map(({ outcome, episodes, share }) => {
+    const row = document.createElement('tr');
+    const chain = document.createElement('th');
+    chain.scope = 'row';
+    chain.className = 'text-start';
+    const chainLayout = document.createElement('span');
+    chainLayout.className = 'outcome-chain';
+    const from = document.createElement('span');
+    from.className = 'outcome-chain-from';
+    from.textContent = chainStatusLabel(outcome.prevStatus ?? 'unknown');
+    const mid = document.createElement('span');
+    mid.className = 'outcome-chain-mid';
+    mid.textContent = '→ trial →';
+    const to = document.createElement('span');
+    to.className = 'outcome-chain-to';
+    to.textContent = chainStatusLabel(outcome.nextStatus ?? 'unknown');
+    chainLayout.append(from, mid, to);
+    chain.append(chainLayout);
+    const episodesCell = document.createElement('td');
+    episodesCell.className = 'num-cell';
+    episodesCell.textContent = integer.format(episodes);
+    const shareCell = document.createElement('td');
+    shareCell.className = 'num-cell';
+    shareCell.textContent = `${percent.format(100 * share)} %`;
+    const duration = document.createElement('td');
+    duration.className = 'num-cell';
+    duration.textContent = formatDuration(outcome.medianSeconds);
+    row.append(chain, episodesCell, shareCell, duration);
+    return row;
+  });
+  outcomeRows.replaceChildren(...rows);
+}
+
+function handleOutcomeSort(event) {
+  const column = event.currentTarget.dataset.outcomeSort;
+  outcomeSortAscending = column === outcomeSortColumn
+    ? !outcomeSortAscending
+    : column === 'chain';
+  outcomeSortColumn = column;
+  renderOutcomes();
 }
 
 function formatC1Rate(activated, cohort) {
@@ -620,7 +703,7 @@ function renderC1(trial) {
   document.getElementById('c1-month-table').hidden = months.length === 0;
 }
 
-function renderShareTable(target, rows, labelOf, total) {
+function renderShareTable(target, rows, labelOf, total, { withTotal = false } = {}) {
   const items = rows.map(row => {
     const item = document.createElement('tr');
     const name = document.createElement('th');
@@ -633,6 +716,19 @@ function renderShareTable(target, rows, labelOf, total) {
     item.append(name, count, share);
     return item;
   });
+  if (withTotal && total) {
+    const totalRow = document.createElement('tr');
+    totalRow.className = 'table-total';
+    const name = document.createElement('th');
+    name.scope = 'row';
+    name.textContent = 'Всего';
+    const count = document.createElement('td');
+    count.textContent = integer.format(total);
+    const share = document.createElement('td');
+    share.textContent = '100 %';
+    totalRow.append(name, count, share);
+    items.push(totalRow);
+  }
   target.replaceChildren(...items);
 }
 
@@ -640,8 +736,16 @@ function renderMix(trial, total) {
   document.getElementById('mix-grid').hidden = total === 0;
   document.getElementById('mix-empty').hidden = total > 0;
   renderShareTable(agingRows, trial.aging ?? [], row => agingLabel(row.bucket), total);
-  renderShareTable(crmRows, trial.crm ?? [], row => row.crm, total);
   renderShareTable(originRows, trial.origins ?? [], row => originLabel(row.origin), total);
+  const exitBreakdown = aggregateBreakdown(journalDays.flatMap(day => day.exitedTo || []));
+  const exitCount = exitBreakdown.reduce((sum, row) => sum + row.count, 0);
+  renderShareTable(
+    exitRows,
+    exitBreakdown.map(row => ({ ...row, salons: row.count })),
+    row => originLabel(row.status),
+    exitCount,
+    { withTotal: true },
+  );
 }
 
 function appendSalonDetail(cell, value) {
@@ -680,10 +784,8 @@ function sortedSalons(salons) {
 
 function renderSalons() {
   const { salons } = salonSnapshot;
-  const pageCount = Math.ceil(salons.length / salonsPerPage);
-  salonPage = Math.min(salonPage, Math.max(pageCount, 1));
-  const start = (salonPage - 1) * salonsPerPage;
-  const end = Math.min(start + salonsPerPage, salons.length);
+  const { page, start, end } = DashboardRuntime.renderSalonPage(salons.length, salonPage, salonsPerPage);
+  salonPage = page;
   const rows = document.createDocumentFragment();
   for (const salon of sortedSalons(salons).slice(start, end)) {
     const row = document.createElement('tr');
@@ -701,8 +803,8 @@ function renderSalons() {
     const tariff = document.createElement('td');
     tariff.textContent = tariffLabel(salon.tariff);
     const days = document.createElement('td');
-    days.className = 'status-days';
-    days.textContent = salon.daysInStatus === null ? '—' : integer.format(salon.daysInStatus);
+    days.className = 'num-cell';
+    days.textContent = DashboardRuntime.formatCount(salon.daysInStatus);
     const created = document.createElement('td');
     created.textContent = salon.createdAt ?? '—';
     const contact = document.createElement('td');
@@ -727,14 +829,6 @@ function renderSalons() {
     rows.append(row);
   }
   salonRows.replaceChildren(rows);
-  downloadSalons.disabled = salons.length === 0;
-  document.getElementById('salons-scroll').hidden = salons.length === 0;
-  document.getElementById('salons-empty').hidden = salons.length > 0;
-  salonPagination.hidden = pageCount <= 1;
-  salonPrev.disabled = salonPage <= 1;
-  salonNext.disabled = salonPage >= pageCount;
-  salonPageInfo.textContent = salonPagination.hidden ? ''
-    : `Страница ${integer.format(salonPage)} из ${integer.format(pageCount)} · ${integer.format(start + 1)}–${integer.format(end)} из ${integer.format(salons.length)}`;
 }
 
 function handleSalonSort(event) {
@@ -742,24 +836,12 @@ function handleSalonSort(event) {
   salonSortAscending = column === salonSortColumn ? !salonSortAscending : column !== 'daysInStatus';
   salonSortColumn = column;
   salonPage = 1;
-  for (const button of salonSortButtons) {
-    const heading = button.closest('th');
-    const icon = button.querySelector('.sort-icon');
-    if (button.dataset.salonSort === salonSortColumn) {
-      heading.setAttribute('aria-sort', salonSortAscending ? 'ascending' : 'descending');
-      icon.textContent = salonSortAscending ? '↑' : '↓';
-    } else {
-      heading.removeAttribute('aria-sort');
-      icon.textContent = '↕';
-    }
-  }
+  DashboardRuntime.setTableSort(
+    salonSortButtons,
+    salonSortButtons.find(button => button.dataset.salonSort === salonSortColumn),
+    salonSortAscending,
+  );
   renderSalons();
-}
-
-function csvCell(value, forceText = false) {
-  const text = String(value ?? '');
-  const protectedText = text && (forceText || /^\s*[=+\-@]|^[\t\r\n]/.test(text)) ? `'${text}` : text;
-  return `"${protectedText.replaceAll('"', '""')}"`;
 }
 
 function handleSalonsDownload() {
@@ -777,13 +859,7 @@ function handleSalonsDownload() {
       csvCell(phoneSources.get(salon.phoneSource)), csvCell(salon.address), csvCell(salon.organizationId),
     ].join(';'));
   }
-  const file = new Blob(['\uFEFF', lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(file);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `trial-${exportDate.format(date)}.csv`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  DashboardRuntime.downloadCsv(lines, `trial-${exportDate.format(date)}.csv`);
 }
 
 function displayReport(data) {
@@ -791,7 +867,7 @@ function displayReport(data) {
   const date = new Date(snapshot);
   const time = document.getElementById('snapshot');
   time.dateTime = date.toISOString();
-  time.textContent = formatDataAsOf(date);
+  time.textContent = DashboardRuntime.formatDataAsOf(date);
   const total = summary.trial;
   document.getElementById('current-count').textContent = integer.format(total);
   document.getElementById('aged-count').textContent = integer.format(trial.aged8Plus ?? 0);
@@ -803,6 +879,7 @@ function displayReport(data) {
   renderStatus();
   journalDays = trial.journalDays ?? [];
   renderFlows();
+  renderOutcomes(trial.outcomes);
   renderMix(trial, total);
   salonSnapshot = { salons: trial.salons, date };
   renderSalons();
@@ -818,10 +895,7 @@ async function refreshReport(useCache = false) {
     if (DashboardRuntime.isStatic()) DashboardRuntime.showStaticStamp(data);
     else refreshStatus.textContent = updated ? 'Срез обновлён' : '';
   } catch {
-    refreshStatus.setAttribute('data-error', '');
-    refreshStatus.textContent = report.hidden
-      ? (DashboardRuntime.isStatic() ? 'Не удалось расшифровать срез.' : 'Не удалось загрузить данные из БД.')
-      : 'БД недоступна. Показан предыдущий срез.';
+    DashboardRuntime.showSnapshotError(refreshStatus, !report.hidden);
   } finally {
     refresh.disabled = false;
   }
@@ -838,6 +912,7 @@ salonNext.addEventListener('click', () => {
   renderSalons();
 });
 for (const button of salonSortButtons) button.addEventListener('click', handleSalonSort);
+for (const button of outcomeSortButtons) button.addEventListener('click', handleOutcomeSort);
 new ResizeObserver(drawChart).observe(chartFrame);
 chart.addEventListener('scroll', hideTooltip);
 refreshReport(true);

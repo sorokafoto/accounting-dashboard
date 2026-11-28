@@ -1,5 +1,9 @@
 'use strict';
 
+const { csvCell } = DashboardRuntime;
+
+const { statusLabel: originLabel, flowBuckets, fillBreakdownRows } = AccountingStatusCharts;
+
 const refresh = document.getElementById('refresh');
 const refreshStatus = document.getElementById('refresh-status');
 const report = document.getElementById('report');
@@ -10,40 +14,44 @@ const chartFrame = document.getElementById('combo-frame');
 const canvas = document.getElementById('combo-canvas');
 const tooltip = document.getElementById('chart-tooltip');
 const reasonRows = document.getElementById('reason-rows');
+const outcomeRows = document.getElementById('outcome-rows');
+const outcomeSortButtons = Array.from(document.querySelectorAll('[data-outcome-sort]'));
 const salonRows = document.getElementById('salon-rows');
 const downloadSalons = document.getElementById('download-salons');
 const salonSortButtons = Array.from(document.querySelectorAll('[data-salon-sort]'));
-const salonPagination = document.getElementById('salon-pagination');
-const salonPageInfo = document.getElementById('salon-page-info');
 const salonPrev = document.getElementById('salon-prev');
 const salonNext = document.getElementById('salon-next');
 const salonReasonFilterGroup = document.getElementById('salon-reason-filter');
-const salonsEmpty = document.getElementById('salons-empty');
+const salonEntryFilterGroup = document.getElementById('salon-entry-filter');
+const entryHistoryHint = document.getElementById('entry-history-hint');
+const resetSalonFilters = document.getElementById('reset-salon-filters');
 const salonsPerPage = 25;
+const entryGroupOrder = ['one', 'two', 'three_plus', 'before_window', 'incomplete'];
+const entryGroupLabels = new Map([
+  ['one', '1 раз'],
+  ['two', '2 раза'],
+  ['three_plus', '3+ раза'],
+  ['before_window', '30+ дней'],
+  ['incomplete', 'История неполная'],
+]);
+const historyQualityLabels = new Map([
+  ['complete', 'полная'],
+  ['incomplete', 'неполная'],
+  ['unavailable', 'недоступна в срезе'],
+]);
 const flowGrid = document.getElementById('flow-grid');
 const flowScroll = document.getElementById('flows-scroll');
-const flowDetail = document.getElementById('flow-detail');
+const transitionMix = document.getElementById('transition-mix');
+const transitionEmpty = document.getElementById('transition-empty');
+const enteredFromRows = document.getElementById('entered-from-rows');
+const exitedToRows = document.getElementById('exited-to-rows');
 const integer = new Intl.NumberFormat('ru-RU');
 const money = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
 const salonCollator = new Intl.Collator('ru-RU', { numeric: true, sensitivity: 'base' });
 const signed = new Intl.NumberFormat('ru-RU', { signDisplay: 'exceptZero' });
 const percent = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const moscowStampParts = new Intl.DateTimeFormat('ru-RU', {
-  day: 'numeric', month: 'long', year: 'numeric',
-  hour: '2-digit', minute: '2-digit',
-  hourCycle: 'h23', timeZone: 'Europe/Moscow',
-});
+const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
 
-function formatMoscowStamp(date) {
-  const parts = Object.fromEntries(
-    moscowStampParts.formatToParts(date).filter(part => part.type !== 'literal').map(part => [part.type, part.value]),
-  );
-  return `${parts.day} ${parts.month} ${parts.year} года, ${parts.hour}:${parts.minute} МСК`;
-}
-
-function formatDataAsOf(date) {
-  return `Данные на ${formatMoscowStamp(date)}`;
-}
 const exportDate = new Intl.DateTimeFormat('sv-SE', {
   year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Moscow',
 });
@@ -93,8 +101,13 @@ let selectedFlow;
 let salonSnapshot;
 let salonSortColumn = 'daysInStatus';
 let salonSortAscending = false;
+let outcomeSnapshot = [];
+let outcomeSortColumn = 'episodes';
+let outcomeSortAscending = false;
 let salonPage = 1;
 let salonReasonFilter = null;
+let salonEntryFilter = null;
+let entryHistoryAvailable = false;
 
 function formatChange(change) {
   return change === null ? '—' : signed.format(change).replace('-', '−');
@@ -265,7 +278,7 @@ function showTooltip(control, week) {
   document.getElementById('tooltip-count').textContent = `Салонов ${week.count === null ? '—' : integer.format(week.count)}`;
   document.getElementById('tooltip-delta').textContent = `${statusLabels[statusPeriod].delta} ${formatChange(week.delta)}`;
   document.getElementById('tooltip-note').textContent = week.snapshot
-    ? formatDataAsOf(new Date(week.snapshot)) : 'За этот период среза нет.';
+    ? DashboardRuntime.formatDataAsOf(new Date(week.snapshot)) : 'За этот период среза нет.';
   tooltip.hidden = false;
   const target = statusList.offsetLeft + control.offsetLeft + control.offsetWidth / 2;
   const min = chart.scrollLeft + 6;
@@ -329,24 +342,23 @@ function selectStatus(week) {
   drawChart();
 }
 
-function flowBuckets(days, period) {
-  if (period === 'day') return days.map(day => ({ ...day, key: day.day }));
-  const weeks = new Map();
-  for (const day of days) {
-    const week = weeks.get(day.week) ?? { key: day.week, entered: 0, exited: 0, days: 0, partial: false };
-    week.entered += day.entered;
-    week.exited += day.exited;
-    week.days++;
-    week.partial ||= day.partial;
-    weeks.set(day.week, week);
-  }
-  return Array.from(weeks.values(), week => ({ ...week, partial: week.partial || week.days < 7 }));
+function renderTransitionBreakdown(flow) {
+  if (!transitionMix || !transitionEmpty) return;
+  const enteredFrom = flow?.enteredFrom || [];
+  const exitedTo = flow?.exitedTo || [];
+  const entered = Number(flow?.entered || 0);
+  const exited = Number(flow?.exited || 0);
+  const hasData = entered + exited > 0;
+  transitionMix.hidden = !hasData;
+  transitionEmpty.hidden = hasData;
+  fillBreakdownRows(enteredFromRows, enteredFrom, entered);
+  fillBreakdownRows(exitedToRows, exitedTo, exited);
 }
 
 function describeFlow(flow) {
   const label = flowPeriod === 'week' ? weekRange({ week: flow.key }) : weekDay.format(new Date(`${flow.key}T00:00:00Z`));
   const partial = flow.partial ? (flowPeriod === 'week' ? ' (неполная неделя)' : ' (неполный день)') : '';
-  return `${label}${partial} · Возобновили работу ${integer.format(flow.exited)} · Ошибок оплаты ${integer.format(flow.entered)} · Дельта ${formatChange(flow.entered - flow.exited)}`;
+  return `${label}${partial} · Вышли из payment_error ${integer.format(flow.exited)} · Вошли в payment_error ${integer.format(flow.entered)} · Дельта ${formatChange(flow.entered - flow.exited)} · переходы`;
 }
 
 function selectFlow(flow) {
@@ -354,7 +366,7 @@ function selectFlow(flow) {
   for (const control of flowGrid.children) {
     control.setAttribute('aria-pressed', String(control.dataset.period === selectedFlow));
   }
-  flowDetail.textContent = describeFlow(flow);
+  renderTransitionBreakdown(flow);
 }
 
 function flowArm(direction, count, scale) {
@@ -392,12 +404,14 @@ function renderFlows() {
   });
   flowGrid.replaceChildren(...controls);
   flowScroll.hidden = !selected;
-  flowDetail.hidden = !selected;
   document.getElementById('flows-empty').hidden = Boolean(selected);
   if (selected) {
     selectFlow(selected);
     const control = controls[periods.indexOf(selected)];
     flowScroll.scrollLeft = control.offsetLeft + (control.offsetWidth - flowScroll.clientWidth) / 2;
+  } else if (transitionMix && transitionEmpty) {
+    transitionMix.hidden = true;
+    transitionEmpty.hidden = true;
   }
 }
 
@@ -445,6 +459,113 @@ function formatSalonPhone(phone) {
   return { dialNumber: digits, label: phone };
 }
 
+function formatDuration(seconds) {
+  if (seconds === null || seconds === undefined) return '—';
+  if (seconds < 3600) return `${decimal.format(seconds / 60)} мин`;
+  if (seconds < 86400) return `${decimal.format(seconds / 3600)} ч`;
+  return `${decimal.format(seconds / 86400)} дн`;
+}
+
+function chainStatusLabel(status) {
+  return originLabel(status);
+}
+
+function outcomeChainKey(outcome) {
+  return `${chainStatusLabel(outcome.prevStatus ?? 'unknown')} → ${chainStatusLabel(outcome.nextStatus ?? 'unknown')}`;
+}
+
+function sortedOutcomes(outcomes) {
+  const total = outcomes.reduce((sum, outcome) => sum + Number(outcome.episodes || 0), 0);
+  const direction = outcomeSortAscending ? 1 : -1;
+  return outcomes.map(outcome => {
+    const episodes = Number(outcome.episodes || 0);
+    return {
+      outcome,
+      episodes,
+      share: total ? episodes / total : 0,
+      duration: outcome.medianSeconds == null ? null : Number(outcome.medianSeconds),
+      chain: outcomeChainKey(outcome),
+    };
+  }).sort((left, right) => {
+    let cmp = 0;
+    if (outcomeSortColumn === 'chain') cmp = salonCollator.compare(left.chain, right.chain);
+    else if (outcomeSortColumn === 'episodes' || outcomeSortColumn === 'share') {
+      cmp = left.episodes - right.episodes;
+    } else if (outcomeSortColumn === 'duration') {
+      if (left.duration == null && right.duration == null) cmp = 0;
+      else if (left.duration == null) cmp = 1;
+      else if (right.duration == null) cmp = -1;
+      else cmp = left.duration - right.duration;
+    }
+    if (cmp === 0) {
+      const byEpisodes = right.episodes - left.episodes;
+      if (byEpisodes) return byEpisodes;
+      return salonCollator.compare(left.chain, right.chain);
+    }
+    return cmp * direction;
+  });
+}
+
+function updateOutcomeSortIndicators() {
+  DashboardRuntime.setTableSort(
+    outcomeSortButtons,
+    outcomeSortButtons.find(button => button.dataset.outcomeSort === outcomeSortColumn),
+    outcomeSortAscending,
+  );
+}
+
+function renderOutcomes(outcomes = outcomeSnapshot) {
+  outcomeSnapshot = outcomes ?? [];
+  const empty = !outcomeSnapshot.length;
+  document.getElementById('outcome-table').hidden = empty;
+  document.getElementById('outcomes-empty').hidden = !empty;
+  updateOutcomeSortIndicators();
+  if (empty) {
+    outcomeRows.replaceChildren();
+    return;
+  }
+  const rows = sortedOutcomes(outcomeSnapshot).map(({ outcome, episodes, share }) => {
+    const row = document.createElement('tr');
+    const chain = document.createElement('th');
+    chain.scope = 'row';
+    chain.className = 'text-start';
+    const chainLayout = document.createElement('span');
+    chainLayout.className = 'outcome-chain';
+    const from = document.createElement('span');
+    from.className = 'outcome-chain-from';
+    from.textContent = chainStatusLabel(outcome.prevStatus ?? 'unknown');
+    const mid = document.createElement('span');
+    mid.className = 'outcome-chain-mid';
+    mid.textContent = '→ payment_error →';
+    const to = document.createElement('span');
+    to.className = 'outcome-chain-to';
+    to.textContent = chainStatusLabel(outcome.nextStatus ?? 'unknown');
+    chainLayout.append(from, mid, to);
+    chain.append(chainLayout);
+    const episodesCell = document.createElement('td');
+    episodesCell.className = 'num-cell';
+    episodesCell.textContent = integer.format(episodes);
+    const shareCell = document.createElement('td');
+    shareCell.className = 'num-cell';
+    shareCell.textContent = `${percent.format(100 * share)} %`;
+    const duration = document.createElement('td');
+    duration.className = 'num-cell';
+    duration.textContent = formatDuration(outcome.medianSeconds);
+    row.append(chain, episodesCell, shareCell, duration);
+    return row;
+  });
+  outcomeRows.replaceChildren(...rows);
+}
+
+function handleOutcomeSort(event) {
+  const column = event.currentTarget.dataset.outcomeSort;
+  outcomeSortAscending = column === outcomeSortColumn
+    ? !outcomeSortAscending
+    : column === 'chain';
+  outcomeSortColumn = column;
+  renderOutcomes();
+}
+
 function renderReasons(reasons, total) {
   document.getElementById('reason-table').hidden = total === 0;
   document.getElementById('reasons-empty').hidden = total > 0;
@@ -478,10 +599,41 @@ function formatDebt(debt) {
   return `${money.format(debt)} ₽`;
 }
 
-function filteredSalons() {
+function hasEntryHistoryFields(salon) {
+  return salon
+    && Object.prototype.hasOwnProperty.call(salon, 'entryGroup')
+    && Object.prototype.hasOwnProperty.call(salon, 'entries30d');
+}
+
+function reasonFilteredSalons() {
   const salons = salonSnapshot?.salons ?? [];
   if (!salonReasonFilter) return salons;
   return salons.filter(salon => salon.reason === salonReasonFilter);
+}
+
+function filteredSalons() {
+  const salons = reasonFilteredSalons();
+  if (!salonEntryFilter || !entryHistoryAvailable) return salons;
+  return salons.filter(salon => salon.entryGroup === salonEntryFilter);
+}
+
+function entryGroupCounts(salons) {
+  const counts = Object.fromEntries(entryGroupOrder.map(group => [group, 0]));
+  for (const salon of salons) {
+    if (counts[salon.entryGroup] !== undefined) counts[salon.entryGroup] += 1;
+  }
+  return counts;
+}
+
+function entries30d(salon) {
+  if (!hasEntryHistoryFields(salon) || salon.entries30d == null || salon.entries30d === '') return null;
+  const count = Number(salon.entries30d);
+  return Number.isFinite(count) && !(salon.entryGroup === 'incomplete' && count === 0) ? count : null;
+}
+
+function historyQualityLabel(salon) {
+  if (!hasEntryHistoryFields(salon)) return historyQualityLabels.get('unavailable');
+  return historyQualityLabels.get(salon.historyQuality) ?? historyQualityLabels.get('unavailable');
 }
 
 function sortedSalons(salons) {
@@ -490,6 +642,7 @@ function sortedSalons(salons) {
     reason: salon => reasonLabel(salon.reason),
     tariff: salon => salon.tariff,
     daysInStatus: salon => salon.daysInStatus,
+    entries30d,
     debt: salon => salon.debt,
     address: salon => salon.address ?? '',
   }[salonSortColumn];
@@ -499,7 +652,7 @@ function sortedSalons(salons) {
     if (left.key === null || left.key === '') return 1;
     if (right.key === null || right.key === '') return -1;
     const difference = salonSortColumn === 'daysInStatus' || salonSortColumn === 'debt'
-      || salonSortColumn === 'tariff'
+      || salonSortColumn === 'tariff' || salonSortColumn === 'entries30d'
       ? left.key - right.key : salonCollator.compare(left.key, right.key);
     return difference * direction;
   }).map(({ salon }) => salon);
@@ -519,19 +672,72 @@ function handleSalonReasonFilter(event) {
   salonReasonFilter = reason;
   salonPage = 1;
   syncSalonReasonFilterButtons();
+  renderSalonEntryFilter();
   renderSalons();
+}
+
+function syncSalonEntryFilterButtons() {
+  for (const button of salonEntryFilterGroup.querySelectorAll('[data-entry-group]')) {
+    const group = button.dataset.entryGroup || null;
+    button.setAttribute('aria-pressed', String(group === salonEntryFilter || (!group && !salonEntryFilter)));
+  }
+}
+
+function handleSalonEntryFilter(event) {
+  const button = event.target.closest('[data-entry-group]');
+  if (!button || !salonEntryFilterGroup.contains(button)) return;
+  const group = button.dataset.entryGroup || null;
+  salonEntryFilter = group;
+  salonPage = 1;
+  syncSalonEntryFilterButtons();
+  renderSalons();
+}
+
+function renderSalonEntryFilter() {
+  const hasSalons = (salonSnapshot?.salons?.length ?? 0) > 0;
+  if (!hasSalons || !entryHistoryAvailable) {
+    document.getElementById('salon-entry-field').hidden = true;
+    salonEntryFilterGroup.replaceChildren();
+    salonEntryFilter = null;
+    entryHistoryHint.hidden = !hasSalons || entryHistoryAvailable;
+    entryHistoryHint.textContent = hasSalons && !entryHistoryAvailable
+      ? 'В этом срезе нет данных о том, сколько раз за 30 дней. Обновите данные из БД.'
+      : '';
+    return;
+  }
+  entryHistoryHint.hidden = true;
+  entryHistoryHint.textContent = '';
+  const counts = entryGroupCounts(reasonFilteredSalons());
+  const fragment = document.createDocumentFragment();
+  const all = document.createElement('button');
+  all.className = 'flow-toggle';
+  all.type = 'button';
+  all.dataset.entryGroup = '';
+  all.textContent = `Все · ${integer.format(reasonFilteredSalons().length)}`;
+  fragment.append(all);
+  for (const group of entryGroupOrder) {
+    const button = document.createElement('button');
+    button.className = 'flow-toggle';
+    button.type = 'button';
+    button.dataset.entryGroup = group;
+    const label = group === 'one' ? '1 раз за 30 дней' : entryGroupLabels.get(group);
+    button.textContent = `${label} · ${integer.format(counts[group])}`;
+    button.title = group === 'one'
+      ? 'Салоны, которые за 30 суток один раз попали в payment_error'
+      : entryGroupLabels.get(group);
+    fragment.append(button);
+  }
+  salonEntryFilterGroup.replaceChildren(fragment);
+  document.getElementById('salon-entry-field').hidden = false;
+  syncSalonEntryFilterButtons();
 }
 
 function renderSalonReasonFilter(reasons) {
   const hasSalons = (salonSnapshot?.salons?.length ?? 0) > 0;
-  salonReasonFilterGroup.hidden = !hasSalons;
+  document.getElementById('salon-reason-field').hidden = !hasSalons && !salonReasonFilter;
   if (!hasSalons) {
     salonReasonFilterGroup.replaceChildren();
-    salonReasonFilter = null;
-    return;
-  }
-  if (salonReasonFilter && !(reasons ?? []).some(({ reason }) => reason === salonReasonFilter)) {
-    salonReasonFilter = null;
+    if (!salonReasonFilter) return;
   }
   const fragment = document.createDocumentFragment();
   const all = document.createElement('button');
@@ -540,7 +746,9 @@ function renderSalonReasonFilter(reasons) {
   all.dataset.reason = '';
   all.textContent = 'Все причины';
   fragment.append(all);
-  for (const { reason } of reasons ?? []) {
+  const options = new Set((reasons ?? []).map(({ reason }) => reason));
+  if (salonReasonFilter) options.add(salonReasonFilter);
+  for (const reason of options) {
     const button = document.createElement('button');
     button.className = 'flow-toggle';
     button.type = 'button';
@@ -554,10 +762,11 @@ function renderSalonReasonFilter(reasons) {
 
 function renderSalons() {
   const salons = filteredSalons();
-  const pageCount = Math.ceil(salons.length / salonsPerPage);
-  salonPage = Math.min(salonPage, Math.max(pageCount, 1));
-  const start = (salonPage - 1) * salonsPerPage;
-  const end = Math.min(start + salonsPerPage, salons.length);
+  const filtered = Boolean(salonReasonFilter || salonEntryFilter);
+  resetSalonFilters.disabled = !filtered;
+  document.getElementById('salon-reset-field').hidden = !filtered && !salonSnapshot?.salons?.length;
+  const { page, start, end } = DashboardRuntime.renderSalonPage(salons.length, salonPage, salonsPerPage, { filtered });
+  salonPage = page;
   const rows = document.createDocumentFragment();
   for (const salon of sortedSalons(salons).slice(start, end)) {
     const row = document.createElement('tr');
@@ -574,8 +783,14 @@ function renderSalons() {
     const tariff = document.createElement('td');
     tariff.textContent = tariffLabel(salon.tariff);
     const days = document.createElement('td');
-    days.className = 'status-days';
-    days.textContent = salon.daysInStatus === null ? '—' : integer.format(salon.daysInStatus);
+    days.className = 'num-cell';
+    days.textContent = DashboardRuntime.formatCount(salon.daysInStatus);
+    const entries = document.createElement('td');
+    entries.className = 'num-cell';
+    entries.textContent = DashboardRuntime.formatCount(entries30d(salon));
+    if (hasEntryHistoryFields(salon) && salon.entryGroup && salon.entryGroup !== 'one' && salon.entryGroup !== 'two' && salon.entryGroup !== 'three_plus') {
+      appendSalonDetail(entries, entryGroupLabels.get(salon.entryGroup));
+    }
     const debt = document.createElement('td');
     debt.className = 'num-cell';
     debt.textContent = formatDebt(salon.debt);
@@ -597,73 +812,49 @@ function renderSalons() {
     const organizationId = document.createElement('td');
     organizationId.className = 'org-id';
     organizationId.textContent = salon.organizationId ?? '—';
-    row.append(name, reason, tariff, days, debt, contact, phone, address, organizationId);
+    row.append(name, reason, tariff, days, entries, debt, contact, phone, address, organizationId);
     rows.append(row);
   }
   salonRows.replaceChildren(rows);
-  downloadSalons.disabled = salons.length === 0;
-  document.getElementById('salons-scroll').hidden = salons.length === 0;
-  salonsEmpty.hidden = salons.length > 0;
-  salonsEmpty.textContent = salonReasonFilter
-    ? 'Нет салонов с этой причиной.'
-    : 'Салонов в этом статусе нет.';
-  salonPagination.hidden = pageCount <= 1;
-  salonPrev.disabled = salonPage <= 1;
-  salonNext.disabled = salonPage >= pageCount;
-  salonPageInfo.textContent = salonPagination.hidden ? ''
-    : `Страница ${integer.format(salonPage)} из ${integer.format(pageCount)} · ${integer.format(start + 1)}–${integer.format(end)} из ${integer.format(salons.length)}`;
 }
 
 function handleSalonSort(event) {
   const column = event.currentTarget.dataset.salonSort;
   salonSortAscending = column === salonSortColumn
     ? !salonSortAscending
-    : column !== 'daysInStatus' && column !== 'debt' && column !== 'tariff';
+    : column !== 'daysInStatus' && column !== 'debt' && column !== 'tariff'
+      && column !== 'entries30d';
   salonSortColumn = column;
   salonPage = 1;
-  for (const button of salonSortButtons) {
-    const heading = button.closest('th');
-    const icon = button.querySelector('.sort-icon');
-    if (button.dataset.salonSort === salonSortColumn) {
-      heading.setAttribute('aria-sort', salonSortAscending ? 'ascending' : 'descending');
-      icon.textContent = salonSortAscending ? '↑' : '↓';
-    } else {
-      heading.removeAttribute('aria-sort');
-      icon.textContent = '↕';
-    }
-  }
+  DashboardRuntime.setTableSort(
+    salonSortButtons,
+    salonSortButtons.find(button => button.dataset.salonSort === salonSortColumn),
+    salonSortAscending,
+  );
   renderSalons();
-}
-
-function csvCell(value, forceText = false) {
-  const text = String(value ?? '');
-  const protectedText = text && (forceText || /^\s*[=+\-@]|^[\t\r\n]/.test(text)) ? `'${text}` : text;
-  return `"${protectedText.replaceAll('"', '""')}"`;
 }
 
 function handleSalonsDownload() {
   const { date } = salonSnapshot;
   const salons = filteredSalons();
   const headers = [
-    'Салон', 'Город', 'Причина ошибки', 'Тариф', 'Дней в статусе', 'Долг, ₽', 'Контактное лицо', 'Телефон',
+    'Салон', 'Город', 'Причина ошибки', 'Тариф', 'Дней в статусе', 'Раз за 30 дней',
+    'Группа', 'Качество истории', 'Долг, ₽', 'Контактное лицо', 'Телефон',
     'Источник телефона', 'Адрес', 'organization_id',
   ];
   const lines = [headers.map(header => csvCell(header)).join(';')];
   for (const salon of sortedSalons(salons)) {
     lines.push([
       csvCell(salonName(salon)), csvCell(salon.city), csvCell(reasonLabel(salon.reason)),
-      csvCell(tariffLabel(salon.tariff)), csvCell(salon.daysInStatus), csvCell(salon.debt),
+      csvCell(tariffLabel(salon.tariff)), csvCell(salon.daysInStatus),
+      csvCell(entries30d(salon)),
+      csvCell(hasEntryHistoryFields(salon) ? entryGroupLabels.get(salon.entryGroup) : ''),
+      csvCell(historyQualityLabel(salon)), csvCell(salon.debt),
       csvCell(salon.contactName), csvCell(formatSalonPhone(salon.phone).label, true),
       csvCell(phoneSources.get(salon.phoneSource)), csvCell(salon.address), csvCell(salon.organizationId),
     ].join(';'));
   }
-  const file = new Blob(['\uFEFF', lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(file);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `payment-error-${exportDate.format(date)}.csv`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  DashboardRuntime.downloadCsv(lines, `payment-error-${exportDate.format(date)}.csv`);
 }
 
 function displayReport(data) {
@@ -671,7 +862,7 @@ function displayReport(data) {
   const date = new Date(snapshot);
   const time = document.getElementById('snapshot');
   time.dateTime = date.toISOString();
-  time.textContent = formatDataAsOf(date);
+  time.textContent = DashboardRuntime.formatDataAsOf(date);
   const total = summary.payment_error;
   document.getElementById('current-count').textContent = integer.format(total);
   const debtTotal = (paymentError.salons ?? []).reduce(
@@ -684,9 +875,14 @@ function displayReport(data) {
   renderStatus();
   journalDays = paymentError.journalDays ?? [];
   renderFlows();
+  renderOutcomes(paymentError.outcomes);
   renderReasons(paymentError.reasons, total);
-  salonSnapshot = { salons: paymentError.salons, date };
+  const salons = paymentError.salons ?? [];
+  entryHistoryAvailable = salons.length === 0 || salons.every(hasEntryHistoryFields);
+  if (!entryHistoryAvailable) salonEntryFilter = null;
+  salonSnapshot = { salons, date };
   renderSalonReasonFilter(paymentError.reasons);
+  renderSalonEntryFilter();
   renderSalons();
 }
 
@@ -700,10 +896,7 @@ async function refreshReport(useCache = false) {
     if (DashboardRuntime.isStatic()) DashboardRuntime.showStaticStamp(data);
     else refreshStatus.textContent = updated ? 'Срез обновлён' : '';
   } catch {
-    refreshStatus.setAttribute('data-error', '');
-    refreshStatus.textContent = report.hidden
-      ? (DashboardRuntime.isStatic() ? 'Не удалось расшифровать срез.' : 'Не удалось загрузить данные из БД.')
-      : 'БД недоступна. Показан предыдущий срез.';
+    DashboardRuntime.showSnapshotError(refreshStatus, !report.hidden);
   } finally {
     refresh.disabled = false;
   }
@@ -712,6 +905,16 @@ async function refreshReport(useCache = false) {
 refresh.addEventListener('click', () => refreshReport());
 downloadSalons.addEventListener('click', handleSalonsDownload);
 salonReasonFilterGroup.addEventListener('click', handleSalonReasonFilter);
+salonEntryFilterGroup.addEventListener('click', handleSalonEntryFilter);
+resetSalonFilters.addEventListener('click', () => {
+  salonReasonFilter = null;
+  salonEntryFilter = null;
+  salonPage = 1;
+  syncSalonReasonFilterButtons();
+  renderSalonEntryFilter();
+  renderSalons();
+  salonReasonFilterGroup.querySelector('button')?.focus();
+});
 salonPrev.addEventListener('click', () => {
   salonPage--;
   renderSalons();
@@ -721,6 +924,7 @@ salonNext.addEventListener('click', () => {
   renderSalons();
 });
 for (const button of salonSortButtons) button.addEventListener('click', handleSalonSort);
+for (const button of outcomeSortButtons) button.addEventListener('click', handleOutcomeSort);
 new ResizeObserver(drawChart).observe(chartFrame);
 chart.addEventListener('scroll', hideTooltip);
 refreshReport(true);

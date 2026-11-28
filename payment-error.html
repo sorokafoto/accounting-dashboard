@@ -3,36 +3,53 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ошибки оплаты · Аккаунтинг</title>
+  <title>payment_error · Аккаунтинг</title>
   <link rel="stylesheet" href="./accounting-shared.css">
   <script src="./auth.js"></script>
   <script src="./dashboard-runtime.js"></script>
+  <script src="./accounting-status-charts.js"></script>
   <script src="./accounting-payment-error.js" defer></script>
   <style>
     :root {
       --chart-line: #345778;
       --status: var(--decrease);
     }
-    .salon-table { min-width: 84rem; }
-    .salon-col-name { width: 15%; }
-    .salon-col-reason { width: 13%; }
-    .salon-col-tariff { width: 8%; }
-    .salon-col-days { width: 9%; }
-    .salon-col-debt { width: 9%; }
-    .salon-col-contact { width: 11%; }
-    .salon-col-phone { width: 12%; }
-    .salon-col-address { width: 14%; }
-    .salon-col-id { width: 20rem; }
-    #salon-reason-filter { margin: 0.75rem 0 0.5rem; }
+    .salon-table { min-width: 92rem; }
+    .salon-col-name { width: 14%; }
+    .salon-col-reason { width: 12%; }
+    .salon-col-tariff { width: 7%; }
+    .salon-col-days { width: 8%; }
+    .salon-col-entries { width: 9%; }
+    .salon-col-debt { width: 8%; }
+    .salon-col-contact { width: 10%; }
+    .salon-col-phone { width: 11%; }
+    .salon-col-address { width: 13%; }
+    .salon-col-id { width: 18rem; }
+    .salon-col-entries .sort-button {
+      white-space: normal;
+      text-align: right;
+      justify-content: flex-end;
+      line-height: 1.25;
+    }
+    @media (max-width: 720px) {
+      .salon-table { min-width: 78rem; }
+    }
   </style>
 </head>
 <body>
   <main>
-    <a class="nav-back" href="./index.html">← Аккаунтинг</a>
+    <nav class="dash-nav" aria-label="Разделы">
+      <a href="./index.html">Аккаунтинг</a>
+      <a href="./trial.html">trial</a>
+      <a href="./active.html">active</a>
+      <span aria-current="page">payment_error</span>
+      <a href="./sync-failed.html">sync_failed</a>
+      <a href="./disabled.html">disabled</a>
+    </nav>
     <header class="page-header">
       <div>
-        <h1>Ошибки оплаты</h1>
-        <p class="snapshot"><code>payment_error</code> · <time id="snapshot">—</time></p>
+        <h1>payment_error</h1>
+        <p class="snapshot"><time id="snapshot">—</time></p>
       </div>
       <div>
         <button class="refresh-control" id="refresh" type="button" disabled>Обновить из БД</button>
@@ -83,42 +100,104 @@
 
       <section class="panel" aria-labelledby="flows-title">
         <div class="flow-header">
-          <h2 id="flows-title">Ошибки оплаты и возобновления</h2>
+          <h2 id="flows-title">Входы и выходы из payment_error</h2>
           <div class="flow-controls" id="flow-period" role="group" aria-label="Период переходов">
             <button class="flow-toggle" type="button" data-period="day" aria-pressed="false">По дням</button>
             <button class="flow-toggle" type="button" data-period="week" aria-pressed="true">По неделям</button>
           </div>
         </div>
-        <p class="hint" id="flows-empty" hidden>В журнале пока нет записей.</p>
+        <p class="hint">Единица — переходы статуса. Выход — в любой статус из payment_error.</p>
+        <p class="hint" id="flows-empty" hidden>Пока нет данных о сменах статуса.</p>
         <div class="chart-scroll" id="flows-scroll" role="region" aria-labelledby="flows-title" tabindex="0">
           <div class="flow-grid" id="flow-grid"></div>
         </div>
-        <p class="week-detail" id="flow-detail" role="status"></p>
+        <div class="mix-grid" id="transition-mix" hidden>
+          <div class="mix-block">
+            <h3 id="entered-from-title">Вошли в payment_error из</h3>
+            <div class="table-scroll">
+              <table class="data-table data-table--metrics" aria-labelledby="entered-from-title">
+                <thead><tr><th scope="col">Откуда</th><th scope="col">Переходов</th><th scope="col">Доля переходов</th></tr></thead>
+                <tbody id="entered-from-rows"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="mix-block">
+            <h3 id="exited-to-title">Ушли из payment_error в</h3>
+            <div class="table-scroll">
+              <table class="data-table data-table--metrics" aria-labelledby="exited-to-title">
+                <thead><tr><th scope="col">Куда</th><th scope="col">Переходов</th><th scope="col">Доля переходов</th></tr></thead>
+                <tbody id="exited-to-rows"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <p class="hint" id="transition-empty" hidden>За выбранный период переходов в истории статусов нет.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="outcomes-title">
+        <h2 id="outcomes-title">Пути через payment_error</h2>
+        <p class="hint" id="outcomes-empty" hidden>Пока нет закончившихся случаев.</p>
+        <div class="table-scroll" role="region" aria-labelledby="outcomes-title" tabindex="0">
+          <table class="data-table data-table--metrics path-table" id="outcome-table" aria-labelledby="outcomes-title">
+            <colgroup>
+              <col class="path-col-chain">
+              <col class="path-col-count">
+              <col class="path-col-share">
+              <col class="path-col-duration">
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col"><button class="sort-button" type="button" data-outcome-sort="chain">Цепочка<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th class="num-cell" scope="col" aria-sort="descending"><button class="sort-button" type="button" data-outcome-sort="episodes">Случаев<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                <th class="num-cell" scope="col"><button class="sort-button" type="button" data-outcome-sort="share">Доля случаев<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th class="num-cell" scope="col"><button class="sort-button" type="button" data-outcome-sort="duration">Типичная длительность<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+              </tr>
+            </thead>
+            <tbody id="outcome-rows"></tbody>
+          </table>
+        </div>
       </section>
 
       <section class="panel" aria-labelledby="reasons-title">
         <h2 id="reasons-title">Причины неуспешных списаний</h2>
         <p class="hint" id="reasons-empty" hidden>Салонов в этом статусе нет.</p>
-        <table class="reason-table" id="reason-table" aria-labelledby="reasons-title">
-          <thead><tr><th scope="col">Причина</th><th scope="col">Салонов</th><th scope="col">Доля</th><th scope="col">Долг</th></tr></thead>
-          <tbody id="reason-rows"></tbody>
-        </table>
+        <div class="table-scroll" role="region" aria-labelledby="reasons-title" tabindex="0">
+          <table class="data-table data-table--metrics" id="reason-table" aria-labelledby="reasons-title">
+            <thead><tr><th scope="col">Причина</th><th scope="col">Салонов</th><th scope="col">Доля салонов</th><th scope="col">Долг</th></tr></thead>
+            <tbody id="reason-rows"></tbody>
+          </table>
+        </div>
       </section>
 
       <section class="panel" aria-labelledby="salons-title">
         <div class="flow-header">
           <h2 id="salons-title">Салоны в payment_error</h2>
-          <button class="refresh-control download-control" id="download-salons" type="button" disabled>Скачать CSV</button>
+          <button class="refresh-control download-control" id="download-salons" title="Вся текущая выборка в порядке сортировки" type="button" disabled>Скачать CSV</button>
         </div>
-        <div class="flow-controls" id="salon-reason-filter" role="group" aria-label="Фильтр по причине ошибки" hidden></div>
+        <div class="filter-bar" role="group" aria-label="Фильтры списка салонов">
+          <div class="filter-field" id="salon-reason-field" hidden>
+            <span class="filter-label" id="salon-reason-label">Причина ошибки</span>
+            <div class="flow-controls" id="salon-reason-filter" role="group" aria-labelledby="salon-reason-label"></div>
+          </div>
+          <div class="filter-field" id="salon-entry-field" hidden>
+            <span class="filter-label" id="salon-entry-label">Число переходов в payment_error за 30 дней</span>
+            <div class="flow-controls" id="salon-entry-filter" role="group" aria-labelledby="salon-entry-label"></div>
+          </div>
+          <div class="filter-actions" id="salon-reset-field" hidden>
+            <button class="flow-toggle" id="reset-salon-filters" type="button">Сбросить фильтры списка</button>
+          </div>
+        </div>
+        <p class="hint" id="entry-history-hint" hidden></p>
+        <p class="hint" id="salon-count" role="status"></p>
         <p class="hint" id="salons-empty" hidden>Салонов в этом статусе нет.</p>
-        <div class="salon-scroll" id="salons-scroll" role="region" aria-labelledby="salons-title" tabindex="0">
-          <table class="salon-table" aria-labelledby="salons-title">
+        <div class="table-scroll" id="salons-scroll" role="region" aria-labelledby="salons-title" tabindex="0">
+          <table class="data-table data-table--sticky salon-table" aria-labelledby="salons-title">
             <colgroup>
               <col class="salon-col-name">
               <col class="salon-col-reason">
               <col class="salon-col-tariff">
               <col class="salon-col-days">
+              <col class="salon-col-entries">
               <col class="salon-col-debt">
               <col class="salon-col-contact">
               <col class="salon-col-phone">
@@ -130,12 +209,13 @@
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="name">Салон<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="reason">Причина ошибки<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="tariff">Тариф<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                <th scope="col" class="status-days" aria-sort="descending"><button class="sort-button" type="button" data-salon-sort="daysInStatus">Дней в статусе<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                <th scope="col" class="num-cell" aria-sort="descending"><button class="sort-button" type="button" data-salon-sort="daysInStatus">Дней в статусе<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                <th scope="col" class="salon-col-entries num-cell"><button class="sort-button" type="button" data-salon-sort="entries30d" title="Сколько раз салон попадал в payment_error за последние 30 суток до среза. Повторные попытки списания без смены статуса не считаются.">Раз за 30 дней<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="debt">Долг<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                <th scope="col"><span class="header-label">Контактное лицо</span></th>
-                <th scope="col"><span class="header-label">Телефон</span></th>
+                <th scope="col">Контактное лицо</th>
+                <th scope="col">Телефон</th>
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="address">Адрес<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                <th scope="col"><span class="header-label">organization_id</span></th>
+                <th scope="col">organization_id</th>
               </tr>
             </thead>
             <tbody id="salon-rows"></tbody>

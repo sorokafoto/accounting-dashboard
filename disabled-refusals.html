@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Причины отказа · Отключённые</title>
+  <title>Причины отказа · disabled</title>
   <link rel="stylesheet" href="./accounting-shared.css">
   <script src="./auth.js"></script>
   <script src="./dashboard-runtime.js"></script>
@@ -11,66 +11,188 @@
   <style>
     :root { --status: #68737a; }
     .page-header { display: block; }
-    .reason-table tbody th { text-align: left; }
-    .salon-table { min-width: 48rem; }
-    .col-salon { width: 18%; }
-    .col-reason { width: 22%; }
-    .col-quote { width: 60%; }
-    .panel + .panel { margin-top: 1rem; }
+
+    .themes-table { min-width: 56rem; }
+    .themes-table th:nth-child(1),
+    .themes-table td:nth-child(1) { width: 22%; }
+    .themes-table th:nth-child(n+2),
+    .themes-table td:nth-child(n+2) { width: 9.75%; }
+
+    .combo-table { min-width: 36rem; }
+    .combo-table th:nth-child(1),
+    .combo-table td:nth-child(1) { width: 46%; }
+    .combo-table th:nth-child(n+2),
+    .combo-table td:nth-child(n+2) { width: 18%; }
+
+    .reason-toggle {
+      display: inline-flex;
+      align-items: flex-start;
+      gap: 0.35rem;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .reason-caret {
+      color: var(--muted);
+      font-size: 0.75rem;
+      flex-shrink: 0;
+      margin-top: 0.2rem;
+    }
+
+    .example-row td {
+      background: var(--pending);
+      text-align: left;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .example-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .example-list li {
+      margin: 0;
+      padding: 0.55rem 0;
+      color: var(--ink);
+      font-size: 0.875rem;
+      text-align: left;
+      border-top: 1px solid var(--rule);
+    }
+    .example-list li:first-child { border-top: 0; padding-top: 0; }
+    .example-list .example-source,
+    .example-list .example-meta {
+      color: var(--muted);
+      font-size: 0.75rem;
+    }
+    .example-list .example-salon {
+      color: var(--muted);
+      font-size: 0.8125rem;
+      overflow-wrap: anywhere;
+    }
+    .example-list .example-comment,
+    .example-themes {
+      margin-top: 0.2rem;
+      text-align: left;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .example-themes { font-size: 0.8125rem; }
+    .example-empty { margin: 0; color: var(--muted); font-size: 0.875rem; text-align: left; }
+
+    .quotes-table { min-width: 52rem; }
+    .col-subject { width: 16%; }
+    .col-theme { width: 22%; }
+    .col-source { width: 18%; }
+    .col-quote { width: 44%; }
+    .quote-cell,
+    .source-cell,
+    .theme-cell {
+      text-align: left;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .table-scroll + .hint { margin-top: 0.65rem; }
   </style>
 </head>
 <body>
   <main>
-    <a class="nav-back" href="./disabled.html">← Отключённые</a>
+    <nav class="dash-nav" aria-label="Разделы">
+      <a href="./index.html">Аккаунтинг</a>
+      <a href="./trial.html">trial</a>
+      <a href="./active.html">active</a>
+      <a href="./payment-error.html">payment_error</a>
+      <a href="./sync-failed.html">sync_failed</a>
+      <span aria-current="page">disabled</span>
+    </nav>
     <header class="page-header">
       <h1>Причины отказа</h1>
-      <p class="snapshot" id="corpus-note">Два корпуса: метки amoCRM и цитаты из чатов</p>
+      <p class="snapshot"><a href="./disabled-insights.html">Причины и исходы →</a></p>
       <p class="load-status" id="load-status" role="status"></p>
     </header>
 
     <div id="report" hidden>
-      <section class="panel" aria-labelledby="amocrm-title">
-        <h2 id="amocrm-title">Метки amoCRM</h2>
-        <table class="reason-table" aria-labelledby="amocrm-title">
-          <thead>
-            <tr>
-              <th scope="col">Причина</th>
-              <th scope="col">Сделок</th>
-              <th scope="col">Доля</th>
-            </tr>
-          </thead>
-          <tbody id="amocrm-rows"></tbody>
-        </table>
+      <section class="panel" aria-labelledby="themes-title">
+        <h2 id="themes-title">Темы</h2>
+        <div class="table-scroll" role="region" aria-labelledby="themes-title" tabindex="0">
+          <table class="data-table data-table--metrics themes-table" aria-labelledby="themes-title">
+            <thead>
+              <tr>
+                <th scope="col"><button class="sort-button" type="button" data-theme-sort="label">Тема<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-theme-sort="totalCount">Всего<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-theme-sort="totalShare" aria-label="Доля во всех выборках">Доля<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-theme-sort="newCount">Сделки · новые<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-theme-sort="newShare" aria-label="Доля в новых сделках">Доля<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-theme-sort="histCount">Сделки · история<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-theme-sort="histShare" aria-label="Доля в исторических сделках">Доля<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-theme-sort="tgCount">Салоны · Telegram<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-theme-sort="tgShare" aria-label="Доля в выборке Telegram">Доля<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+              </tr>
+            </thead>
+            <tbody id="theme-rows"></tbody>
+          </table>
+        </div>
+        <p class="hint" id="themes-note"></p>
+        <p class="hint" id="themes-footnote"></p>
       </section>
 
-      <section class="panel" aria-labelledby="summary-title">
-        <h2 id="summary-title">Типы по чатам</h2>
-        <table class="reason-table" aria-labelledby="summary-title">
-          <thead>
-            <tr>
-              <th scope="col">Причина</th>
-              <th scope="col">Салонов</th>
-              <th scope="col">Доля</th>
-            </tr>
-          </thead>
-          <tbody id="summary-rows"></tbody>
-        </table>
+      <section class="panel" aria-labelledby="combos-title">
+        <h2 id="combos-title">Сочетания тем</h2>
+        <p class="hint">Клик по паре показывает проверенные примеры, где есть обе темы. Пара считается один раз на сделку или салон внутри выборки.</p>
+        <div class="table-scroll" role="region" aria-labelledby="combos-title" tabindex="0">
+          <table class="data-table data-table--metrics combo-table" aria-labelledby="combos-title">
+            <thead>
+              <tr>
+                <th scope="col">Сочетание</th>
+                <th scope="col">Сделки · новые</th>
+                <th scope="col">Сделки · история</th>
+                <th scope="col">Салоны · Telegram</th>
+              </tr>
+            </thead>
+            <tbody id="combo-rows"></tbody>
+          </table>
+        </div>
       </section>
 
       <section class="panel" aria-labelledby="quotes-title">
-        <h2 id="quotes-title">Цитата представителя салона</h2>
-        <div class="salon-scroll" role="region" aria-labelledby="quotes-title" tabindex="0">
-          <table class="salon-table" aria-labelledby="quotes-title">
+        <h2 id="quotes-title">Примеры</h2>
+        <div class="filter-bar" id="quote-filters">
+          <div class="filter-field">
+            <label for="filter-quote-theme">Тема</label>
+            <select id="filter-quote-theme"><option value="">Все</option></select>
+          </div>
+          <div class="filter-field">
+            <span class="filter-label" id="filter-quote-source-label">Источник</span>
+            <div class="flow-controls" role="group" aria-labelledby="filter-quote-source-label">
+              <button class="flow-toggle" type="button" data-quote-source="amocrm" aria-pressed="false">из AmoCRM</button>
+              <button class="flow-toggle" type="button" data-quote-source="telegram" aria-pressed="false">из Telegram-чата</button>
+            </div>
+          </div>
+          <div class="filter-actions">
+            <button class="flow-toggle" id="reset-quote-filters" type="button" disabled>Сбросить фильтры примеров</button>
+          </div>
+        </div>
+        <div class="table-scroll" role="region" aria-labelledby="quotes-title" tabindex="0">
+          <table class="data-table salon-table quotes-table" aria-labelledby="quotes-title">
             <colgroup>
-              <col class="col-salon">
-              <col class="col-reason">
+              <col class="col-subject">
+              <col class="col-theme">
+              <col class="col-source">
               <col class="col-quote">
             </colgroup>
             <thead>
               <tr>
-                <th scope="col"><button class="sort-button" type="button" data-quote-sort="salon">Салон<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                <th scope="col"><button class="sort-button" type="button" data-quote-sort="reason">Причина<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                <th scope="col"><span class="header-label">Цитата</span></th>
+                <th scope="col"><button class="sort-button" type="button" data-quote-sort="subject">Салон или сделка<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-quote-sort="theme">Темы<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-quote-sort="source">Источник<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col">Текст</th>
               </tr>
             </thead>
             <tbody id="quote-rows"></tbody>

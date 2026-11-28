@@ -1,5 +1,9 @@
 'use strict';
 
+const { csvCell } = DashboardRuntime;
+
+const { statusLabel: originLabel, flowBuckets, fillBreakdownRows } = AccountingStatusCharts;
+
 const refresh = document.getElementById('refresh');
 const refreshStatus = document.getElementById('refresh-status');
 const report = document.getElementById('report');
@@ -21,35 +25,24 @@ const originRows = document.getElementById('origin-rows');
 const salonRows = document.getElementById('salon-rows');
 const downloadSalons = document.getElementById('download-salons');
 const salonSortButtons = Array.from(document.querySelectorAll('[data-salon-sort]'));
-const salonPagination = document.getElementById('salon-pagination');
-const salonPageInfo = document.getElementById('salon-page-info');
 const salonPrev = document.getElementById('salon-prev');
 const salonNext = document.getElementById('salon-next');
 const salonsPerPage = 25;
 const flowGrid = document.getElementById('flow-grid');
 const flowScroll = document.getElementById('flows-scroll');
-const flowDetail = document.getElementById('flow-detail');
+const transitionMix = document.getElementById('transition-mix');
+const transitionEmpty = document.getElementById('transition-empty');
+const enteredFromRows = document.getElementById('entered-from-rows');
+const exitedToRows = document.getElementById('exited-to-rows');
+const outcomeRows = document.getElementById('outcome-rows');
+const outcomeSortButtons = Array.from(document.querySelectorAll('[data-outcome-sort]'));
 const integer = new Intl.NumberFormat('ru-RU');
+const money = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
 const salonCollator = new Intl.Collator('ru-RU', { numeric: true, sensitivity: 'base' });
 const signed = new Intl.NumberFormat('ru-RU', { signDisplay: 'exceptZero' });
 const percent = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
-const moscowStampParts = new Intl.DateTimeFormat('ru-RU', {
-  day: 'numeric', month: 'long', year: 'numeric',
-  hour: '2-digit', minute: '2-digit',
-  hourCycle: 'h23', timeZone: 'Europe/Moscow',
-});
 
-function formatMoscowStamp(date) {
-  const parts = Object.fromEntries(
-    moscowStampParts.formatToParts(date).filter(part => part.type !== 'literal').map(part => [part.type, part.value]),
-  );
-  return `${parts.day} ${parts.month} ${parts.year} года, ${parts.hour}:${parts.minute} МСК`;
-}
-
-function formatDataAsOf(date) {
-  return `Данные на ${formatMoscowStamp(date)}`;
-}
 const exportDate = new Intl.DateTimeFormat('sv-SE', {
   year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Moscow',
 });
@@ -82,15 +75,6 @@ const agingLabels = new Map([
   ['180+', '180+ дней'],
   ['unknown', 'Дата неизвестна'],
 ]);
-const originLabels = new Map([
-  ['active', 'active'],
-  ['trial', 'trial'],
-  ['payment_error', 'payment_error'],
-  ['sync_failed', 'sync_failed'],
-  ['disabled', 'disabled'],
-  ['missing_journal', 'Неизвестен'],
-  ['unknown', 'Неизвестен'],
-]);
 const tariffLabels = new Map([
   [1, '~300 ₽'],
   [2, '~599 ₽'],
@@ -113,6 +97,9 @@ let selectedFlow;
 let salonSnapshot;
 let salonSortColumn = 'draftPriority';
 let salonSortAscending = false;
+let outcomeSnapshot = [];
+let outcomeSortColumn = 'episodes';
+let outcomeSortAscending = false;
 let salonPage = 1;
 let winbackDays = [];
 let winbackPoints = [];
@@ -288,7 +275,7 @@ function showTooltip(control, week) {
   document.getElementById('tooltip-count').textContent = `Салонов ${week.count === null ? '—' : integer.format(week.count)}`;
   document.getElementById('tooltip-delta').textContent = `${statusLabels[statusPeriod].delta} ${formatChange(week.delta)}`;
   document.getElementById('tooltip-note').textContent = week.snapshot
-    ? formatDataAsOf(new Date(week.snapshot)) : 'За этот период среза нет.';
+    ? DashboardRuntime.formatDataAsOf(new Date(week.snapshot)) : 'За этот период среза нет.';
   tooltip.hidden = false;
   const target = statusList.offsetLeft + control.offsetLeft + control.offsetWidth / 2;
   const min = chart.scrollLeft + 6;
@@ -353,18 +340,17 @@ function selectStatus(week) {
   drawChart();
 }
 
-function flowBuckets(days, period) {
-  if (period === 'day') return days.map(day => ({ ...day, key: day.day }));
-  const weeks = new Map();
-  for (const day of days) {
-    const week = weeks.get(day.week) ?? { key: day.week, entered: 0, exited: 0, days: 0, partial: false };
-    week.entered += day.entered;
-    week.exited += day.exited;
-    week.days++;
-    week.partial ||= day.partial;
-    weeks.set(day.week, week);
-  }
-  return Array.from(weeks.values(), week => ({ ...week, partial: week.partial || week.days < 7 }));
+function renderTransitionBreakdown(flow) {
+  if (!transitionMix || !transitionEmpty) return;
+  const enteredFrom = flow?.enteredFrom || [];
+  const exitedTo = flow?.exitedTo || [];
+  const entered = Number(flow?.entered || 0);
+  const exited = Number(flow?.exited || 0);
+  const hasData = entered + exited > 0;
+  transitionMix.hidden = !hasData;
+  transitionEmpty.hidden = hasData;
+  fillBreakdownRows(enteredFromRows, enteredFrom, entered);
+  fillBreakdownRows(exitedToRows, exitedTo, exited);
 }
 
 function describeFlow(flow) {
@@ -378,7 +364,7 @@ function selectFlow(flow) {
   for (const control of flowGrid.children) {
     control.setAttribute('aria-pressed', String(control.dataset.period === selectedFlow));
   }
-  flowDetail.textContent = describeFlow(flow);
+  renderTransitionBreakdown(flow);
 }
 
 function flowArm(direction, count, scale) {
@@ -416,12 +402,14 @@ function renderFlows() {
   });
   flowGrid.replaceChildren(...controls);
   flowScroll.hidden = !selected;
-  flowDetail.hidden = !selected;
   document.getElementById('flows-empty').hidden = Boolean(selected);
   if (selected) {
     selectFlow(selected);
     const control = controls[periods.indexOf(selected)];
     flowScroll.scrollLeft = control.offsetLeft + (control.offsetWidth - flowScroll.clientWidth) / 2;
+  } else if (transitionMix && transitionEmpty) {
+    transitionMix.hidden = true;
+    transitionEmpty.hidden = true;
   }
 }
 
@@ -658,10 +646,6 @@ function renderWinbacks() {
   if (selected) selectWinback(selected);
 }
 
-function originLabel(origin) {
-  return originLabels.get(origin) ?? origin;
-}
-
 function agingLabel(bucket) {
   return agingLabels.get(bucket) ?? bucket;
 }
@@ -690,9 +674,121 @@ function formatSalonPhone(phone) {
   return { dialNumber: digits, label: phone };
 }
 
+function formatDebt(debt) {
+  if (debt === null || debt === undefined) return '—';
+  return `${money.format(debt)} ₽`;
+}
+
 function formatMedianDays(value) {
   if (value === null || value === undefined) return '—';
   return Number.isInteger(value) ? integer.format(value) : decimal.format(value);
+}
+
+function formatDuration(seconds) {
+  if (seconds === null || seconds === undefined) return '—';
+  if (seconds < 3600) return `${decimal.format(seconds / 60)} мин`;
+  if (seconds < 86400) return `${decimal.format(seconds / 3600)} ч`;
+  return `${decimal.format(seconds / 86400)} дн`;
+}
+
+function chainStatusLabel(status) {
+  return originLabel(status);
+}
+
+function outcomeChainKey(outcome) {
+  return `${chainStatusLabel(outcome.prevStatus ?? 'unknown')} → ${chainStatusLabel(outcome.nextStatus ?? 'unknown')}`;
+}
+
+function sortedOutcomes(outcomes) {
+  const total = outcomes.reduce((sum, outcome) => sum + Number(outcome.episodes || 0), 0);
+  const direction = outcomeSortAscending ? 1 : -1;
+  return outcomes.map(outcome => {
+    const episodes = Number(outcome.episodes || 0);
+    return {
+      outcome,
+      episodes,
+      share: total ? episodes / total : 0,
+      duration: outcome.medianSeconds == null ? null : Number(outcome.medianSeconds),
+      chain: outcomeChainKey(outcome),
+    };
+  }).sort((left, right) => {
+    let cmp = 0;
+    if (outcomeSortColumn === 'chain') cmp = salonCollator.compare(left.chain, right.chain);
+    else if (outcomeSortColumn === 'episodes' || outcomeSortColumn === 'share') {
+      cmp = left.episodes - right.episodes;
+    } else if (outcomeSortColumn === 'duration') {
+      if (left.duration == null && right.duration == null) cmp = 0;
+      else if (left.duration == null) cmp = 1;
+      else if (right.duration == null) cmp = -1;
+      else cmp = left.duration - right.duration;
+    }
+    if (cmp === 0) {
+      const byEpisodes = right.episodes - left.episodes;
+      if (byEpisodes) return byEpisodes;
+      return salonCollator.compare(left.chain, right.chain);
+    }
+    return cmp * direction;
+  });
+}
+
+function updateOutcomeSortIndicators() {
+  DashboardRuntime.setTableSort(
+    outcomeSortButtons,
+    outcomeSortButtons.find(button => button.dataset.outcomeSort === outcomeSortColumn),
+    outcomeSortAscending,
+  );
+}
+
+function renderOutcomes(outcomes = outcomeSnapshot) {
+  outcomeSnapshot = outcomes ?? [];
+  const empty = !outcomeSnapshot.length;
+  document.getElementById('outcome-table').hidden = empty;
+  document.getElementById('outcomes-empty').hidden = !empty;
+  updateOutcomeSortIndicators();
+  if (empty) {
+    outcomeRows.replaceChildren();
+    return;
+  }
+  const rows = sortedOutcomes(outcomeSnapshot).map(({ outcome, episodes, share }) => {
+    const row = document.createElement('tr');
+    const chain = document.createElement('th');
+    chain.scope = 'row';
+    chain.className = 'text-start';
+    const chainLayout = document.createElement('span');
+    chainLayout.className = 'outcome-chain';
+    const from = document.createElement('span');
+    from.className = 'outcome-chain-from';
+    from.textContent = chainStatusLabel(outcome.prevStatus ?? 'unknown');
+    const mid = document.createElement('span');
+    mid.className = 'outcome-chain-mid';
+    mid.textContent = '→ disabled →';
+    const to = document.createElement('span');
+    to.className = 'outcome-chain-to';
+    to.textContent = chainStatusLabel(outcome.nextStatus ?? 'unknown');
+    chainLayout.append(from, mid, to);
+    chain.append(chainLayout);
+    const episodesCell = document.createElement('td');
+    episodesCell.className = 'num-cell';
+    episodesCell.textContent = integer.format(episodes);
+    const shareCell = document.createElement('td');
+    shareCell.className = 'num-cell';
+    shareCell.textContent = `${percent.format(100 * share)} %`;
+    const duration = document.createElement('td');
+    duration.className = 'num-cell';
+    duration.textContent = formatDuration(outcome.medianSeconds);
+    row.append(chain, episodesCell, shareCell, duration);
+    return row;
+  });
+  outcomeRows.replaceChildren(...rows);
+}
+
+function handleOutcomeSort(event) {
+  const column = event.currentTarget.dataset.outcomeSort;
+  outcomeSortAscending = column === outcomeSortColumn
+    ? !outcomeSortAscending
+    : column === 'chain';
+  outcomeSortColumn = column;
+  renderOutcomes();
 }
 
 function renderShareTable(target, rows, labelOf, total) {
@@ -727,6 +823,102 @@ function appendSalonDetail(cell, value) {
   cell.append(detail);
 }
 
+const filterEnteredFrom = document.getElementById('filter-entered-from');
+const filterCrm = document.getElementById('filter-crm');
+const filterTariff = document.getElementById('filter-tariff');
+const filterAging = document.getElementById('filter-aging');
+const filterActivated = document.getElementById('filter-activated');
+const filterAmo = document.getElementById('filter-amo');
+const salonFilters = [filterEnteredFrom, filterCrm, filterTariff, filterAging, filterActivated, filterAmo];
+const queueFilterKeys = ['enteredFrom', 'crm', 'tariff', 'aging', 'hadActivation', 'amoLinked'];
+const resetSalonFilters = document.getElementById('reset-salon-filters');
+const salonFilterNote = document.getElementById('salon-filter-note');
+const orgSelectionChip = document.getElementById('org-selection-chip');
+const orgSelectionLabel = document.getElementById('org-selection-label');
+const clearOrgSelection = document.getElementById('clear-org-selection');
+let orgIdFilter = null;
+let selectionUnavailable = false;
+
+function agingBucket(days) {
+  if (days == null) return 'unknown';
+  if (days < 30) return '<30';
+  if (days < 90) return '30-90';
+  if (days < 180) return '90-180';
+  return '180+';
+}
+
+function clearOrgIdSelection() {
+  orgIdFilter = null;
+  selectionUnavailable = false;
+  AccountingQueueSelection.clearSelectionFromUrl();
+  orgSelectionChip.hidden = true;
+  salonFilterNote.hidden = true;
+  salonPage = 1;
+  renderSalons();
+  document.getElementById('salons-title').focus({ preventScroll: true });
+}
+
+function readQueueParams() {
+  const params = new URLSearchParams(location.search);
+  salonFilters.forEach((filter, index) => {
+    const value = params.get(queueFilterKeys[index]);
+    if (value && [...filter.options].some(option => option.value === value)) filter.value = value;
+  });
+
+  const resolved = AccountingQueueSelection.resolveOrgIdFilter(params);
+  orgIdFilter = resolved.ids;
+  selectionUnavailable = resolved.source === 'session' && resolved.count === 0;
+  orgSelectionChip.hidden = !orgIdFilter;
+  const fromInsights = params.get('selectionFrom') === 'disabled-insights';
+  const source = fromInsights ? 'Из раздела «Отключения и возврат салонов»' : 'Выборка по ссылке';
+  const label = fromInsights ? params.get('selectionLabel') : '';
+  orgSelectionLabel.textContent = label ? `${source} · ${label}` : source;
+
+  if (params.get('reason')) {
+    salonFilterNote.hidden = false;
+    salonFilterNote.textContent = `Причина в исходном срезе: «${params.get('reason')}».`;
+  }
+}
+
+function fillFilterSelect(select, values, labelOf) {
+  const current = select.value;
+  const options = [new Option('Все', '')];
+  for (const value of values) options.push(new Option(labelOf(value), String(value)));
+  if (current && !options.some(option => option.value === current)) {
+    options.push(new Option(select.selectedOptions[0].textContent, current));
+  }
+  select.replaceChildren(...options);
+  select.value = current;
+}
+
+function syncSalonFilters(salons) {
+  fillFilterSelect(filterEnteredFrom, [...new Set(salons.map(s => s.enteredFrom).filter(Boolean))].sort(), originLabel);
+  fillFilterSelect(filterCrm, [...new Set(salons.map(s => s.crm).filter(Boolean))].sort(), String);
+  fillFilterSelect(
+    filterTariff,
+    [...new Set(salons.map(s => s.tariff).filter(v => v != null))].sort((a, b) => a - b),
+    tariffLabel,
+  );
+}
+
+function filteredSalons(salons) {
+  return salons.filter(salon => {
+    if (orgIdFilter) {
+      const id = AccountingQueueSelection.normalizeOrgId(salon.organizationId);
+      if (!id || !orgIdFilter.has(id)) return false;
+    }
+    if (filterEnteredFrom.value && salon.enteredFrom !== filterEnteredFrom.value) return false;
+    if (filterCrm.value && salon.crm !== filterCrm.value) return false;
+    if (filterTariff.value !== '' && String(salon.tariff ?? '') !== filterTariff.value) return false;
+    if (filterAging.value && agingBucket(salon.daysInStatus) !== filterAging.value) return false;
+    if (filterActivated.value === 'yes' && !salon.hadActivation) return false;
+    if (filterActivated.value === 'no' && salon.hadActivation) return false;
+    if (filterAmo.value === 'yes' && salon.amoDealId == null) return false;
+    if (filterAmo.value === 'no' && salon.amoDealId != null) return false;
+    return true;
+  });
+}
+
 function sortedSalons(salons) {
   const value = {
     name: salonName,
@@ -758,11 +950,17 @@ function sortedSalons(salons) {
 }
 
 function renderSalons() {
-  const { salons } = salonSnapshot;
-  const pageCount = Math.ceil(salons.length / salonsPerPage);
-  salonPage = Math.min(salonPage, Math.max(pageCount, 1));
-  const start = (salonPage - 1) * salonsPerPage;
-  const end = Math.min(start + salonsPerPage, salons.length);
+  const salons = filteredSalons(salonSnapshot.salons ?? []);
+  const hasLocalFilters = salonFilters.some(filter => filter.value);
+  resetSalonFilters.disabled = !hasLocalFilters;
+  let emptyMessage;
+  if (selectionUnavailable) emptyMessage = 'Выборка недоступна в этой вкладке. Снимите выборку или откройте её заново.';
+  else if (orgIdFilter && !hasLocalFilters) emptyMessage = 'В текущем списке disabled салонов из этой выборки нет.';
+  const { page, start, end } = DashboardRuntime.renderSalonPage(salons.length, salonPage, salonsPerPage, {
+    filtered: hasLocalFilters,
+    emptyMessage,
+  });
+  salonPage = page;
   const rows = document.createDocumentFragment();
   for (const salon of sortedSalons(salons).slice(start, end)) {
     const row = document.createElement('tr');
@@ -780,8 +978,8 @@ function renderSalons() {
     const tariff = document.createElement('td');
     tariff.textContent = tariffLabel(salon.tariff);
     const days = document.createElement('td');
-    days.className = 'status-days';
-    days.textContent = salon.daysInStatus === null ? '—' : integer.format(salon.daysInStatus);
+    days.className = 'num-cell';
+    days.textContent = DashboardRuntime.formatCount(salon.daysInStatus);
     const priority = document.createElement('td');
     priority.className = 'num-cell';
     priority.textContent = salon.draftPriority === null || salon.draftPriority === undefined
@@ -790,10 +988,10 @@ function renderSalons() {
     origin.textContent = originLabel(salon.enteredFrom);
     const pays = document.createElement('td');
     pays.className = 'num-cell';
-    pays.textContent = integer.format(salon.successPays ?? 0);
+    pays.textContent = DashboardRuntime.formatCount(salon.successPays);
     const employees = document.createElement('td');
     employees.className = 'num-cell';
-    employees.textContent = integer.format(salon.employees ?? 0);
+    employees.textContent = DashboardRuntime.formatCount(salon.employees);
     const contact = document.createElement('td');
     contact.textContent = salon.contactName ?? '—';
     const phone = document.createElement('td');
@@ -816,14 +1014,6 @@ function renderSalons() {
     rows.append(row);
   }
   salonRows.replaceChildren(rows);
-  downloadSalons.disabled = salons.length === 0;
-  document.getElementById('salons-scroll').hidden = salons.length === 0;
-  document.getElementById('salons-empty').hidden = salons.length > 0;
-  salonPagination.hidden = pageCount <= 1;
-  salonPrev.disabled = salonPage <= 1;
-  salonNext.disabled = salonPage >= pageCount;
-  salonPageInfo.textContent = salonPagination.hidden ? ''
-    : `Страница ${integer.format(salonPage)} из ${integer.format(pageCount)} · ${integer.format(start + 1)}–${integer.format(end)} из ${integer.format(salons.length)}`;
 }
 
 function handleSalonSort(event) {
@@ -831,28 +1021,17 @@ function handleSalonSort(event) {
   salonSortAscending = column === salonSortColumn ? !salonSortAscending : !numericSalonSorts.has(column);
   salonSortColumn = column;
   salonPage = 1;
-  for (const button of salonSortButtons) {
-    const heading = button.closest('th');
-    const icon = button.querySelector('.sort-icon');
-    if (button.dataset.salonSort === salonSortColumn) {
-      heading.setAttribute('aria-sort', salonSortAscending ? 'ascending' : 'descending');
-      icon.textContent = salonSortAscending ? '↑' : '↓';
-    } else {
-      heading.removeAttribute('aria-sort');
-      icon.textContent = '↕';
-    }
-  }
+  DashboardRuntime.setTableSort(
+    salonSortButtons,
+    salonSortButtons.find(button => button.dataset.salonSort === salonSortColumn),
+    salonSortAscending,
+  );
   renderSalons();
 }
 
-function csvCell(value, forceText = false) {
-  const text = String(value ?? '');
-  const protectedText = text && (forceText || /^\s*[=+\-@]|^[\t\r\n]/.test(text)) ? `'${text}` : text;
-  return `"${protectedText.replaceAll('"', '""')}"`;
-}
-
 function handleSalonsDownload() {
-  const { salons, date } = salonSnapshot;
+  const { date } = salonSnapshot;
+  const salons = filteredSalons(salonSnapshot.salons ?? []);
   const headers = [
     'Салон', 'Город', 'CRM', 'CRM id', 'Тариф', 'Дней в статусе', 'Приоритет',
     'Статус до отключения', 'Успешных оплат', 'Сотрудников',
@@ -868,13 +1047,7 @@ function handleSalonsDownload() {
       csvCell(phoneSources.get(salon.phoneSource)), csvCell(salon.address), csvCell(salon.organizationId),
     ].join(';'));
   }
-  const file = new Blob(['\uFEFF', lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(file);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `disabled-${exportDate.format(date)}.csv`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  DashboardRuntime.downloadCsv(lines, `disabled-${exportDate.format(date)}.csv`);
 }
 
 function displayReport(data) {
@@ -882,11 +1055,16 @@ function displayReport(data) {
   const date = new Date(snapshot);
   const time = document.getElementById('snapshot');
   time.dateTime = date.toISOString();
-  time.textContent = formatDataAsOf(date);
+  time.textContent = DashboardRuntime.formatDataAsOf(date);
   const total = summary.disabled;
   document.getElementById('current-count').textContent = integer.format(total);
   document.getElementById('median-days').textContent = formatMedianDays(disabled.medianDays);
   document.getElementById('winbacks-count').textContent = integer.format(disabled.winBacks ?? 0);
+  const debtTotal = (disabled.salons ?? []).reduce(
+    (sum, salon) => (salon.debt == null ? sum : sum + Number(salon.debt)),
+    0,
+  );
+  document.getElementById('debt-total').textContent = formatDebt(debtTotal);
   report.hidden = false;
   statusData = disabled;
   renderStatus();
@@ -894,8 +1072,12 @@ function displayReport(data) {
   renderWinbacks();
   journalDays = disabled.journalDays ?? [];
   renderFlows();
+  renderOutcomes(disabled.outcomes);
   renderMix(disabled, total);
-  salonSnapshot = { salons: disabled.salons, date };
+  const firstLoad = !salonSnapshot;
+  salonSnapshot = { salons: disabled.salons ?? [], date };
+  syncSalonFilters(disabled.salons ?? []);
+  if (firstLoad) readQueueParams();
   renderSalons();
 }
 
@@ -909,10 +1091,7 @@ async function refreshReport(useCache = false) {
     if (DashboardRuntime.isStatic()) DashboardRuntime.showStaticStamp(data);
     else refreshStatus.textContent = updated ? 'Срез обновлён' : '';
   } catch {
-    refreshStatus.setAttribute('data-error', '');
-    refreshStatus.textContent = report.hidden
-      ? (DashboardRuntime.isStatic() ? 'Не удалось расшифровать срез.' : 'Не удалось загрузить данные из БД.')
-      : 'БД недоступна. Показан предыдущий срез.';
+    DashboardRuntime.showSnapshotError(refreshStatus, !report.hidden);
   } finally {
     refresh.disabled = false;
   }
@@ -929,6 +1108,23 @@ salonNext.addEventListener('click', () => {
   renderSalons();
 });
 for (const button of salonSortButtons) button.addEventListener('click', handleSalonSort);
+for (const button of outcomeSortButtons) button.addEventListener('click', handleOutcomeSort);
+for (const el of salonFilters) {
+  el.addEventListener('change', () => {
+    salonPage = 1;
+    renderSalons();
+  });
+}
+resetSalonFilters.addEventListener('click', () => {
+  for (const field of salonFilters) field.value = '';
+  const url = new URL(location.href);
+  for (const key of queueFilterKeys) url.searchParams.delete(key);
+  history.replaceState(history.state, '', url);
+  salonPage = 1;
+  renderSalons();
+  filterEnteredFrom.focus();
+});
+clearOrgSelection.addEventListener('click', clearOrgIdSelection);
 new ResizeObserver(drawChart).observe(chartFrame);
 new ResizeObserver(drawWinbackChart).observe(winbackFrame);
 chart.addEventListener('scroll', hideTooltip);

@@ -1,5 +1,9 @@
 'use strict';
 
+const { csvCell } = DashboardRuntime;
+
+const { statusLabel: originLabel, flowBuckets, fillBreakdownRows } = AccountingStatusCharts;
+
 const refresh = document.getElementById('refresh');
 const refreshStatus = document.getElementById('refresh-status');
 const report = document.getElementById('report');
@@ -13,38 +17,25 @@ const agingRows = document.getElementById('aging-rows');
 const crmRows = document.getElementById('crm-rows');
 const originRows = document.getElementById('origin-rows');
 const outcomeRows = document.getElementById('outcome-rows');
+const outcomeSortButtons = Array.from(document.querySelectorAll('[data-outcome-sort]'));
 const salonRows = document.getElementById('salon-rows');
 const downloadSalons = document.getElementById('download-salons');
 const salonSortButtons = Array.from(document.querySelectorAll('[data-salon-sort]'));
-const salonPagination = document.getElementById('salon-pagination');
-const salonPageInfo = document.getElementById('salon-page-info');
 const salonPrev = document.getElementById('salon-prev');
 const salonNext = document.getElementById('salon-next');
 const salonsPerPage = 25;
 const flowGrid = document.getElementById('flow-grid');
 const flowScroll = document.getElementById('flows-scroll');
-const flowDetail = document.getElementById('flow-detail');
+const transitionMix = document.getElementById('transition-mix');
+const transitionEmpty = document.getElementById('transition-empty');
+const enteredFromRows = document.getElementById('entered-from-rows');
+const exitedToRows = document.getElementById('exited-to-rows');
 const integer = new Intl.NumberFormat('ru-RU');
 const salonCollator = new Intl.Collator('ru-RU', { numeric: true, sensitivity: 'base' });
 const signed = new Intl.NumberFormat('ru-RU', { signDisplay: 'exceptZero' });
 const percent = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
-const moscowStampParts = new Intl.DateTimeFormat('ru-RU', {
-  day: 'numeric', month: 'long', year: 'numeric',
-  hour: '2-digit', minute: '2-digit',
-  hourCycle: 'h23', timeZone: 'Europe/Moscow',
-});
 
-function formatMoscowStamp(date) {
-  const parts = Object.fromEntries(
-    moscowStampParts.formatToParts(date).filter(part => part.type !== 'literal').map(part => [part.type, part.value]),
-  );
-  return `${parts.day} ${parts.month} ${parts.year} года, ${parts.hour}:${parts.minute} МСК`;
-}
-
-function formatDataAsOf(date) {
-  return `Данные на ${formatMoscowStamp(date)}`;
-}
 const exportDate = new Intl.DateTimeFormat('sv-SE', {
   year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Moscow',
 });
@@ -71,14 +62,6 @@ const agingLabels = new Map([
   ['8+', '8+ дней'],
   ['unknown', 'Дата неизвестна'],
 ]);
-const originLabels = new Map([
-  ['active', 'active'],
-  ['trial', 'trial'],
-  ['payment_error', 'payment_error'],
-  ['disabled', 'disabled'],
-  ['missing_journal', 'Неизвестен'],
-  ['unknown', 'Неизвестен'],
-]);
 const phoneSources = new Map([
   ['lead_main', 'Основной контакт (ОП)'],
   ['organization', 'Общий телефон салона'],
@@ -95,6 +78,9 @@ let salonSnapshot;
 let salonSortColumn = 'daysInStatus';
 let salonSortAscending = false;
 let salonPage = 1;
+let outcomeSnapshot = [];
+let outcomeSortColumn = 'episodes';
+let outcomeSortAscending = false;
 
 function formatChange(change) {
   return change === null ? '—' : signed.format(change).replace('-', '−');
@@ -265,7 +251,7 @@ function showTooltip(control, week) {
   document.getElementById('tooltip-count').textContent = `Салонов ${week.count === null ? '—' : integer.format(week.count)}`;
   document.getElementById('tooltip-delta').textContent = `${statusLabels[statusPeriod].delta} ${formatChange(week.delta)}`;
   document.getElementById('tooltip-note').textContent = week.snapshot
-    ? formatDataAsOf(new Date(week.snapshot)) : 'За этот период среза нет.';
+    ? DashboardRuntime.formatDataAsOf(new Date(week.snapshot)) : 'За этот период среза нет.';
   tooltip.hidden = false;
   const target = statusList.offsetLeft + control.offsetLeft + control.offsetWidth / 2;
   const min = chart.scrollLeft + 6;
@@ -329,18 +315,17 @@ function selectStatus(week) {
   drawChart();
 }
 
-function flowBuckets(days, period) {
-  if (period === 'day') return days.map(day => ({ ...day, key: day.day }));
-  const weeks = new Map();
-  for (const day of days) {
-    const week = weeks.get(day.week) ?? { key: day.week, entered: 0, exited: 0, days: 0, partial: false };
-    week.entered += day.entered;
-    week.exited += day.exited;
-    week.days++;
-    week.partial ||= day.partial;
-    weeks.set(day.week, week);
-  }
-  return Array.from(weeks.values(), week => ({ ...week, partial: week.partial || week.days < 7 }));
+function renderTransitionBreakdown(flow) {
+  if (!transitionMix || !transitionEmpty) return;
+  const enteredFrom = flow?.enteredFrom || [];
+  const exitedTo = flow?.exitedTo || [];
+  const entered = Number(flow?.entered || 0);
+  const exited = Number(flow?.exited || 0);
+  const hasData = entered + exited > 0;
+  transitionMix.hidden = !hasData;
+  transitionEmpty.hidden = hasData;
+  fillBreakdownRows(enteredFromRows, enteredFrom, entered);
+  fillBreakdownRows(exitedToRows, exitedTo, exited);
 }
 
 function describeFlow(flow) {
@@ -354,7 +339,7 @@ function selectFlow(flow) {
   for (const control of flowGrid.children) {
     control.setAttribute('aria-pressed', String(control.dataset.period === selectedFlow));
   }
-  flowDetail.textContent = describeFlow(flow);
+  renderTransitionBreakdown(flow);
 }
 
 function flowArm(direction, count, scale) {
@@ -392,12 +377,14 @@ function renderFlows() {
   });
   flowGrid.replaceChildren(...controls);
   flowScroll.hidden = !selected;
-  flowDetail.hidden = !selected;
   document.getElementById('flows-empty').hidden = Boolean(selected);
   if (selected) {
     selectFlow(selected);
     const control = controls[periods.indexOf(selected)];
     flowScroll.scrollLeft = control.offsetLeft + (control.offsetWidth - flowScroll.clientWidth) / 2;
+  } else if (transitionMix && transitionEmpty) {
+    transitionMix.hidden = true;
+    transitionEmpty.hidden = true;
   }
 }
 
@@ -421,10 +408,6 @@ connectPeriodSwitch('flow-period', period => {
   flowPeriod = period;
   renderFlows();
 });
-
-function originLabel(origin) {
-  return originLabels.get(origin) ?? origin;
-}
 
 function agingLabel(bucket) {
   return agingLabels.get(bucket) ?? bucket;
@@ -489,11 +472,61 @@ function chainStatusLabel(status) {
   return originLabel(status);
 }
 
-function renderOutcomes(outcomes) {
-  const empty = !outcomes?.length;
+function outcomeChainKey(outcome) {
+  return `${chainStatusLabel(outcome.prevStatus ?? 'unknown')} → ${chainStatusLabel(outcome.nextStatus ?? 'unknown')}`;
+}
+
+function sortedOutcomes(outcomes) {
+  const total = outcomes.reduce((sum, outcome) => sum + Number(outcome.episodes || 0), 0);
+  const direction = outcomeSortAscending ? 1 : -1;
+  return outcomes.map(outcome => {
+    const episodes = Number(outcome.episodes || 0);
+    return {
+      outcome,
+      episodes,
+      share: total ? episodes / total : 0,
+      duration: outcome.medianSeconds == null ? null : Number(outcome.medianSeconds),
+      chain: outcomeChainKey(outcome),
+    };
+  }).sort((left, right) => {
+    let cmp = 0;
+    if (outcomeSortColumn === 'chain') cmp = salonCollator.compare(left.chain, right.chain);
+    else if (outcomeSortColumn === 'episodes' || outcomeSortColumn === 'share') {
+      cmp = left.episodes - right.episodes;
+    } else if (outcomeSortColumn === 'duration') {
+      if (left.duration == null && right.duration == null) cmp = 0;
+      else if (left.duration == null) cmp = 1;
+      else if (right.duration == null) cmp = -1;
+      else cmp = left.duration - right.duration;
+    }
+    if (cmp === 0) {
+      const byEpisodes = right.episodes - left.episodes;
+      if (byEpisodes) return byEpisodes;
+      return salonCollator.compare(left.chain, right.chain);
+    }
+    return cmp * direction;
+  });
+}
+
+function updateOutcomeSortIndicators() {
+  DashboardRuntime.setTableSort(
+    outcomeSortButtons,
+    outcomeSortButtons.find(button => button.dataset.outcomeSort === outcomeSortColumn),
+    outcomeSortAscending,
+  );
+}
+
+function renderOutcomes(outcomes = outcomeSnapshot) {
+  outcomeSnapshot = outcomes ?? [];
+  const empty = !outcomeSnapshot.length;
   document.getElementById('outcome-table').hidden = empty;
   document.getElementById('outcomes-empty').hidden = !empty;
-  const rows = (outcomes ?? []).map(outcome => {
+  updateOutcomeSortIndicators();
+  if (empty) {
+    outcomeRows.replaceChildren();
+    return;
+  }
+  const rows = sortedOutcomes(outcomeSnapshot).map(({ outcome, episodes, share }) => {
     const row = document.createElement('tr');
     const chain = document.createElement('th');
     chain.scope = 'row';
@@ -511,14 +544,28 @@ function renderOutcomes(outcomes) {
     to.textContent = chainStatusLabel(outcome.nextStatus ?? 'unknown');
     chainLayout.append(from, mid, to);
     chain.append(chainLayout);
-    const episodes = document.createElement('td');
-    episodes.textContent = integer.format(outcome.episodes);
+    const episodesCell = document.createElement('td');
+    episodesCell.className = 'num-cell';
+    episodesCell.textContent = integer.format(episodes);
+    const shareCell = document.createElement('td');
+    shareCell.className = 'num-cell';
+    shareCell.textContent = `${percent.format(100 * share)} %`;
     const duration = document.createElement('td');
+    duration.className = 'num-cell';
     duration.textContent = formatDuration(outcome.medianSeconds);
-    row.append(chain, episodes, duration);
+    row.append(chain, episodesCell, shareCell, duration);
     return row;
   });
   outcomeRows.replaceChildren(...rows);
+}
+
+function handleOutcomeSort(event) {
+  const column = event.currentTarget.dataset.outcomeSort;
+  outcomeSortAscending = column === outcomeSortColumn
+    ? !outcomeSortAscending
+    : column === 'chain';
+  outcomeSortColumn = column;
+  renderOutcomes();
 }
 
 function appendSalonDetail(cell, value) {
@@ -556,10 +603,8 @@ function sortedSalons(salons) {
 
 function renderSalons() {
   const { salons } = salonSnapshot;
-  const pageCount = Math.ceil(salons.length / salonsPerPage);
-  salonPage = Math.min(salonPage, Math.max(pageCount, 1));
-  const start = (salonPage - 1) * salonsPerPage;
-  const end = Math.min(start + salonsPerPage, salons.length);
+  const { page, start, end } = DashboardRuntime.renderSalonPage(salons.length, salonPage, salonsPerPage);
+  salonPage = page;
   const rows = document.createDocumentFragment();
   for (const salon of sortedSalons(salons).slice(start, end)) {
     const row = document.createElement('tr');
@@ -575,8 +620,8 @@ function renderSalons() {
     crm.textContent = salon.crm ?? '—';
     appendSalonDetail(crm, salon.crmId);
     const days = document.createElement('td');
-    days.className = 'status-days';
-    days.textContent = salon.daysInStatus === null ? '—' : integer.format(salon.daysInStatus);
+    days.className = 'num-cell';
+    days.textContent = DashboardRuntime.formatCount(salon.daysInStatus);
     const origin = document.createElement('td');
     origin.textContent = originLabel(salon.enteredFrom);
     const contact = document.createElement('td');
@@ -601,14 +646,6 @@ function renderSalons() {
     rows.append(row);
   }
   salonRows.replaceChildren(rows);
-  downloadSalons.disabled = salons.length === 0;
-  document.getElementById('salons-scroll').hidden = salons.length === 0;
-  document.getElementById('salons-empty').hidden = salons.length > 0;
-  salonPagination.hidden = pageCount <= 1;
-  salonPrev.disabled = salonPage <= 1;
-  salonNext.disabled = salonPage >= pageCount;
-  salonPageInfo.textContent = salonPagination.hidden ? ''
-    : `Страница ${integer.format(salonPage)} из ${integer.format(pageCount)} · ${integer.format(start + 1)}–${integer.format(end)} из ${integer.format(salons.length)}`;
 }
 
 function handleSalonSort(event) {
@@ -616,24 +653,12 @@ function handleSalonSort(event) {
   salonSortAscending = column === salonSortColumn ? !salonSortAscending : column !== 'daysInStatus';
   salonSortColumn = column;
   salonPage = 1;
-  for (const button of salonSortButtons) {
-    const heading = button.closest('th');
-    const icon = button.querySelector('.sort-icon');
-    if (button.dataset.salonSort === salonSortColumn) {
-      heading.setAttribute('aria-sort', salonSortAscending ? 'ascending' : 'descending');
-      icon.textContent = salonSortAscending ? '↑' : '↓';
-    } else {
-      heading.removeAttribute('aria-sort');
-      icon.textContent = '↕';
-    }
-  }
+  DashboardRuntime.setTableSort(
+    salonSortButtons,
+    salonSortButtons.find(button => button.dataset.salonSort === salonSortColumn),
+    salonSortAscending,
+  );
   renderSalons();
-}
-
-function csvCell(value, forceText = false) {
-  const text = String(value ?? '');
-  const protectedText = text && (forceText || /^\s*[=+\-@]|^[\t\r\n]/.test(text)) ? `'${text}` : text;
-  return `"${protectedText.replaceAll('"', '""')}"`;
 }
 
 function handleSalonsDownload() {
@@ -651,13 +676,7 @@ function handleSalonsDownload() {
       csvCell(phoneSources.get(salon.phoneSource)), csvCell(salon.address), csvCell(salon.organizationId),
     ].join(';'));
   }
-  const file = new Blob(['\uFEFF', lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(file);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `sync-failed-${exportDate.format(date)}.csv`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  DashboardRuntime.downloadCsv(lines, `sync-failed-${exportDate.format(date)}.csv`);
 }
 
 function displayReport(data) {
@@ -665,7 +684,7 @@ function displayReport(data) {
   const date = new Date(snapshot);
   const time = document.getElementById('snapshot');
   time.dateTime = date.toISOString();
-  time.textContent = formatDataAsOf(date);
+  time.textContent = DashboardRuntime.formatDataAsOf(date);
   const total = summary.sync_failed;
   document.getElementById('current-count').textContent = integer.format(total);
   document.getElementById('aged-count').textContent = integer.format(syncFailed.aged8Plus ?? 0);
@@ -691,10 +710,7 @@ async function refreshReport(useCache = false) {
     if (DashboardRuntime.isStatic()) DashboardRuntime.showStaticStamp(data);
     else refreshStatus.textContent = updated ? 'Срез обновлён' : '';
   } catch {
-    refreshStatus.setAttribute('data-error', '');
-    refreshStatus.textContent = report.hidden
-      ? (DashboardRuntime.isStatic() ? 'Не удалось расшифровать срез.' : 'Не удалось загрузить данные из БД.')
-      : 'БД недоступна. Показан предыдущий срез.';
+    DashboardRuntime.showSnapshotError(refreshStatus, !report.hidden);
   } finally {
     refresh.disabled = false;
   }
@@ -711,6 +727,7 @@ salonNext.addEventListener('click', () => {
   renderSalons();
 });
 for (const button of salonSortButtons) button.addEventListener('click', handleSalonSort);
+for (const button of outcomeSortButtons) button.addEventListener('click', handleOutcomeSort);
 new ResizeObserver(drawChart).observe(chartFrame);
 chart.addEventListener('scroll', hideTooltip);
 refreshReport(true);

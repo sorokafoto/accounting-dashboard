@@ -3,10 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Отключённые · Аккаунтинг</title>
+  <title>disabled · Аккаунтинг</title>
   <link rel="stylesheet" href="./accounting-shared.css">
   <script src="./auth.js"></script>
   <script src="./dashboard-runtime.js"></script>
+  <script src="./accounting-queue-selection.js"></script>
+  <script src="./accounting-status-charts.js"></script>
   <script src="./accounting-disabled.js" defer></script>
   <style>
     :root {
@@ -30,12 +32,23 @@
 </head>
 <body>
   <main>
-    <a class="nav-back" href="./index.html">← Аккаунтинг</a>
+    <nav class="dash-nav" aria-label="Разделы">
+      <a href="./index.html">Аккаунтинг</a>
+      <a href="./trial.html">trial</a>
+      <a href="./active.html">active</a>
+      <a href="./payment-error.html">payment_error</a>
+      <a href="./sync-failed.html">sync_failed</a>
+      <span aria-current="page">disabled</span>
+    </nav>
     <header class="page-header">
       <div>
-        <h1>Отключённые</h1>
-        <p class="snapshot"><code>disabled</code> · <time id="snapshot">—</time></p>
-        <p class="snapshot"><a href="./disabled-refusals.html">Причины отказа →</a></p>
+        <h1>disabled</h1>
+        <p class="snapshot"><time id="snapshot">—</time></p>
+        <p class="snapshot">
+          <a href="./disabled-insights.html">Причины и исходы →</a>
+          ·
+          <a href="./disabled-refusals.html">Метки и цитаты →</a>
+        </p>
       </div>
       <div>
         <button class="refresh-control" id="refresh" type="button" disabled>Обновить из БД</button>
@@ -57,6 +70,10 @@
           <strong id="winbacks-count">—</strong>
           <span id="kpi-winback-label">Вернули в работу с 24 октября</span>
         </section>
+        <section class="panel current" aria-labelledby="kpi-debt-label">
+          <strong id="debt-total">—</strong>
+          <span id="kpi-debt-label">Сумма долгов</span>
+        </section>
       </div>
 
       <section class="panel" aria-labelledby="winback-title">
@@ -72,7 +89,7 @@
           <li><span class="legend-area" aria-hidden="true"></span>Накопительно</li>
           <li><span class="legend-winback-bars" aria-hidden="true"></span><span id="winback-bar-label">За день</span></li>
         </ul>
-        <p class="hint" id="winback-empty" hidden>В журнале пока нет возвратов в работу.</p>
+        <p class="hint" id="winback-empty" hidden>Пока нет зафиксированных возвратов в работу.</p>
         <div class="chart-scroll" id="winback-chart" role="region" aria-labelledby="winback-title" tabindex="0">
           <div class="combo-frame" id="winback-frame">
             <canvas class="combo-canvas" id="winback-canvas" aria-hidden="true"></canvas>
@@ -124,49 +141,148 @@
             <button class="flow-toggle" type="button" data-period="week" aria-pressed="true">По неделям</button>
           </div>
         </div>
-        <p class="hint" id="flows-empty" hidden>В журнале пока нет записей.</p>
+        <p class="hint" id="flows-empty" hidden>Пока нет данных о сменах статуса.</p>
         <div class="chart-scroll" id="flows-scroll" role="region" aria-labelledby="flows-title" tabindex="0">
           <div class="flow-grid" id="flow-grid"></div>
         </div>
-        <p class="week-detail" id="flow-detail" role="status"></p>
+        <div class="mix-grid" id="transition-mix" hidden>
+          <div class="mix-block">
+            <h3 id="entered-from-title">Вошли в disabled из</h3>
+            <div class="table-scroll">
+              <table class="data-table data-table--metrics" aria-labelledby="entered-from-title">
+                <thead><tr><th scope="col">Откуда</th><th scope="col">Переходов</th><th scope="col">Доля переходов</th></tr></thead>
+                <tbody id="entered-from-rows"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="mix-block">
+            <h3 id="exited-to-title">Ушли из disabled в</h3>
+            <div class="table-scroll">
+              <table class="data-table data-table--metrics" aria-labelledby="exited-to-title">
+                <thead><tr><th scope="col">Куда</th><th scope="col">Переходов</th><th scope="col">Доля переходов</th></tr></thead>
+                <tbody id="exited-to-rows"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <p class="hint" id="transition-empty" hidden>За выбранный период переходов в истории статусов нет.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="outcomes-title">
+        <h2 id="outcomes-title">Пути через disabled</h2>
+        <p class="hint" id="outcomes-empty" hidden>Пока нет закончившихся случаев.</p>
+        <div class="table-scroll" role="region" aria-labelledby="outcomes-title" tabindex="0">
+          <table class="data-table data-table--metrics path-table" id="outcome-table" aria-labelledby="outcomes-title">
+            <colgroup>
+              <col class="path-col-chain">
+              <col class="path-col-count">
+              <col class="path-col-share">
+              <col class="path-col-duration">
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col"><button class="sort-button" type="button" data-outcome-sort="chain">Цепочка<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th class="num-cell" scope="col" aria-sort="descending"><button class="sort-button" type="button" data-outcome-sort="episodes">Случаев<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                <th class="num-cell" scope="col"><button class="sort-button" type="button" data-outcome-sort="share">Доля случаев<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th class="num-cell" scope="col"><button class="sort-button" type="button" data-outcome-sort="duration">Типичная длительность<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+              </tr>
+            </thead>
+            <tbody id="outcome-rows"></tbody>
+          </table>
+        </div>
       </section>
 
       <section class="panel" aria-labelledby="mix-title">
-        <h2 id="mix-title">Состав отключённых</h2>
+        <h2 id="mix-title">Состав disabled</h2>
         <p class="hint" id="mix-empty" hidden>Салонов в этом статусе нет.</p>
         <div class="mix-grid" id="mix-grid">
           <div class="mix-block">
             <h3 id="aging-title">Давность отключения</h3>
-            <table class="reason-table" aria-labelledby="aging-title">
-              <thead><tr><th scope="col">Срок</th><th scope="col">Салонов</th><th scope="col">Доля</th></tr></thead>
-              <tbody id="aging-rows"></tbody>
-            </table>
+            <div class="table-scroll">
+              <table class="data-table data-table--metrics" aria-labelledby="aging-title">
+                <thead><tr><th scope="col">Срок</th><th scope="col">Салонов</th><th scope="col">Доля салонов</th></tr></thead>
+                <tbody id="aging-rows"></tbody>
+              </table>
+            </div>
           </div>
           <div class="mix-block">
             <h3 id="crm-title">CRM</h3>
-            <table class="reason-table" aria-labelledby="crm-title">
-              <thead><tr><th scope="col">CRM</th><th scope="col">Салонов</th><th scope="col">Доля</th></tr></thead>
-              <tbody id="crm-rows"></tbody>
-            </table>
+            <div class="table-scroll">
+              <table class="data-table data-table--metrics" aria-labelledby="crm-title">
+                <thead><tr><th scope="col">CRM</th><th scope="col">Салонов</th><th scope="col">Доля салонов</th></tr></thead>
+                <tbody id="crm-rows"></tbody>
+              </table>
+            </div>
           </div>
           <div class="mix-block">
-            <h3 id="origins-title">Статус до отключения</h3>
-            <table class="reason-table" aria-labelledby="origins-title">
-              <thead><tr><th scope="col">Предыдущий статус</th><th scope="col">Салонов</th><th scope="col">Доля</th></tr></thead>
-              <tbody id="origin-rows"></tbody>
-            </table>
+            <h3 id="origins-title">Откуда вошли</h3>
+            <div class="table-scroll">
+              <table class="data-table data-table--metrics" aria-labelledby="origins-title">
+                <thead><tr><th scope="col">Откуда</th><th scope="col">Салонов</th><th scope="col">Доля салонов</th></tr></thead>
+                <tbody id="origin-rows"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>
 
       <section class="panel" aria-labelledby="salons-title">
         <div class="flow-header">
-          <h2 id="salons-title">Салоны в disabled</h2>
-          <button class="refresh-control download-control" id="download-salons" type="button" disabled>Скачать CSV</button>
+          <h2 id="salons-title" tabindex="-1">Салоны в disabled</h2>
+          <button class="refresh-control download-control" id="download-salons" title="Вся текущая выборка в порядке сортировки" type="button" disabled>Скачать CSV</button>
         </div>
+        <div class="selection-summary" id="org-selection-chip" hidden>
+          <span id="org-selection-label"></span>
+          <button class="flow-toggle" type="button" id="clear-org-selection">Снять выборку</button>
+        </div>
+        <div class="filter-bar" id="salon-filters" role="group" aria-label="Фильтры списка салонов">
+          <div class="filter-field">
+            <label for="filter-entered-from">Откуда вошли</label>
+            <select id="filter-entered-from"><option value="">Все</option></select>
+          </div>
+          <div class="filter-field">
+            <label for="filter-crm">CRM</label>
+            <select id="filter-crm"><option value="">Все</option></select>
+          </div>
+          <div class="filter-field">
+            <label for="filter-tariff">Тариф</label>
+            <select id="filter-tariff"><option value="">Все</option></select>
+          </div>
+          <div class="filter-field">
+            <label for="filter-aging">Давность</label>
+            <select id="filter-aging">
+              <option value="">Любая</option>
+              <option value="<30">до 30</option>
+              <option value="30-90">30–90</option>
+              <option value="90-180">90–180</option>
+              <option value="180+">180+</option>
+            </select>
+          </div>
+          <div class="filter-field">
+            <label for="filter-activated">Активация</label>
+            <select id="filter-activated">
+              <option value="">Все</option>
+              <option value="yes">Была</option>
+              <option value="no">Не было</option>
+            </select>
+          </div>
+          <div class="filter-field">
+            <label for="filter-amo">amoCRM</label>
+            <select id="filter-amo">
+              <option value="">Все</option>
+              <option value="yes">Есть deal id</option>
+              <option value="no">Нет deal id</option>
+            </select>
+          </div>
+          <div class="filter-actions">
+            <button class="flow-toggle" id="reset-salon-filters" type="button">Сбросить фильтры списка</button>
+          </div>
+        </div>
+        <p class="hint" id="salon-filter-note" hidden></p>
+        <p class="hint" id="salon-count" role="status"></p>
         <p class="hint" id="salons-empty" hidden>Салонов в этом статусе нет.</p>
-        <div class="salon-scroll" id="salons-scroll" role="region" aria-labelledby="salons-title" tabindex="0">
-          <table class="salon-table" aria-labelledby="salons-title">
+        <div class="table-scroll" id="salons-scroll" role="region" aria-labelledby="salons-title" tabindex="0">
+          <table class="data-table data-table--sticky salon-table" aria-labelledby="salons-title">
             <colgroup>
               <col class="salon-col-name">
               <col class="salon-col-crm">
@@ -186,15 +302,15 @@
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="name">Салон<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="crm">CRM<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="tariff">Тариф<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                <th scope="col" class="status-days"><button class="sort-button" type="button" data-salon-sort="daysInStatus">Дней в статусе<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="daysInStatus">Дней в статусе<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col" class="num-cell" aria-sort="descending"><button class="sort-button" type="button" data-salon-sort="draftPriority">Приоритет<span class="sort-icon" aria-hidden="true">↓</span></button></th>
-                <th scope="col"><button class="sort-button" type="button" data-salon-sort="enteredFrom">Статус до отключения<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-salon-sort="enteredFrom">Откуда вошли<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="successPays">Успешных оплат<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="employees">Сотрудников<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                <th scope="col"><span class="header-label">Контактное лицо</span></th>
-                <th scope="col"><span class="header-label">Телефон</span></th>
+                <th scope="col">Контактное лицо</th>
+                <th scope="col">Телефон</th>
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="address">Адрес<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                <th scope="col"><span class="header-label">organization_id</span></th>
+                <th scope="col">organization_id</th>
               </tr>
             </thead>
             <tbody id="salon-rows"></tbody>

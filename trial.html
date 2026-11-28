@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Триал · Аккаунтинг</title>
+  <title>trial · Аккаунтинг</title>
   <link rel="stylesheet" href="./accounting-shared.css">
   <script src="./auth.js"></script>
   <script src="./dashboard-runtime.js"></script>
+  <script src="./accounting-status-charts.js"></script>
   <script src="./accounting-trial.js" defer></script>
   <style>
     :root {
@@ -50,11 +51,18 @@
 </head>
 <body>
   <main>
-    <a class="nav-back" href="./index.html">← Аккаунтинг</a>
+    <nav class="dash-nav" aria-label="Разделы">
+      <a href="./index.html">Аккаунтинг</a>
+      <span aria-current="page">trial</span>
+      <a href="./active.html">active</a>
+      <a href="./payment-error.html">payment_error</a>
+      <a href="./sync-failed.html">sync_failed</a>
+      <a href="./disabled.html">disabled</a>
+    </nav>
     <header class="page-header">
       <div>
-        <h1>Триал</h1>
-        <p class="snapshot"><code>trial</code> · <time id="snapshot">—</time></p>
+        <h1>trial</h1>
+        <p class="snapshot"><time id="snapshot">—</time></p>
       </div>
       <div>
         <button class="refresh-control" id="refresh" type="button" disabled>Обновить из БД</button>
@@ -87,10 +95,6 @@
         <p class="hint">
           Когорты по <code>created_at</code>, факт первой активации по <code>activated_at</code>.
         </p>
-        <p class="hint">
-          Смотри D30 относительно медианы своих месяцев. D7/D14 — только скорость старта.
-          Таблица — тренд по когортам. Очередь trial сверху — кого дожимать сегодня, не C1.
-        </p>
         <div class="kpi-grid" id="c1-kpi">
           <section class="panel current c1-primary" aria-labelledby="c1-d30-label">
             <strong id="c1-d30">—</strong>
@@ -107,19 +111,21 @@
           </section>
         </div>
         <p class="hint" id="c1-window"></p>
-        <table class="reason-table" id="c1-month-table" aria-labelledby="c1-title">
-          <thead>
-            <tr>
-              <th scope="col">Месяц подключения</th>
-              <th scope="col">Подключено</th>
-              <th scope="col">Зрелые ≥30д</th>
-              <th scope="col">Активировались ≤30д</th>
-              <th scope="col">C1 D30</th>
-              <th scope="col">Δ к пред.</th>
-            </tr>
-          </thead>
-          <tbody id="c1-month-rows"></tbody>
-        </table>
+        <div class="table-scroll" role="region" aria-labelledby="c1-title" tabindex="0">
+          <table class="data-table data-table--metrics" id="c1-month-table" aria-labelledby="c1-title">
+            <thead>
+              <tr>
+                <th scope="col">Месяц подключения</th>
+                <th scope="col">Подключено</th>
+                <th scope="col">Зрелые ≥30д</th>
+                <th scope="col">Активировались ≤30д</th>
+                <th scope="col">C1 D30</th>
+                <th scope="col">Δ к предыдущей зрелой когорте, п. п.</th>
+              </tr>
+            </thead>
+            <tbody id="c1-month-rows"></tbody>
+          </table>
+        </div>
         <p class="hint" id="c1-month-note" hidden>* У части салонов месяца ещё нет полных 30 дней — C1 только по зрелым.</p>
       </section>
 
@@ -149,7 +155,6 @@
             </div>
           </div>
         </div>
-        <p class="week-detail" id="week-detail" role="status"></p>
       </section>
 
       <section class="panel" aria-labelledby="flows-title">
@@ -160,12 +165,55 @@
             <button class="flow-toggle" type="button" data-period="week" aria-pressed="false">По неделям</button>
           </div>
         </div>
-        <p class="hint">Журнал с 24 октября. Вход — создание и возврат в trial; выход — уход в active, payment_error, sync_failed или disabled.</p>
-        <p class="hint" id="flows-empty" hidden>В журнале пока нет записей.</p>
+        <p class="hint" id="flows-empty" hidden>Пока нет данных о сменах статуса.</p>
         <div class="chart-scroll" id="flows-scroll" role="region" aria-labelledby="flows-title" tabindex="0">
           <div class="flow-grid" id="flow-grid"></div>
         </div>
-        <p class="week-detail" id="flow-detail" role="status"></p>
+        <div class="mix-grid" id="transition-mix" hidden>
+          <div class="mix-block">
+            <h3 id="entered-from-title">Вошли в trial из</h3>
+            <div class="table-scroll">
+              <table class="data-table data-table--metrics" aria-labelledby="entered-from-title">
+                <thead><tr><th scope="col">Откуда</th><th scope="col">Переходов</th><th scope="col">Доля переходов</th></tr></thead>
+                <tbody id="entered-from-rows"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="mix-block">
+            <h3 id="exited-to-title">Ушли из trial в</h3>
+            <div class="table-scroll">
+              <table class="data-table data-table--metrics" aria-labelledby="exited-to-title">
+                <thead><tr><th scope="col">Куда</th><th scope="col">Переходов</th><th scope="col">Доля переходов</th></tr></thead>
+                <tbody id="exited-to-rows"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <p class="hint" id="transition-empty" hidden>За выбранный период переходов в истории статусов нет.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="outcomes-title">
+        <h2 id="outcomes-title">Пути через trial</h2>
+        <p class="hint" id="outcomes-empty" hidden>Пока нет закончившихся случаев.</p>
+        <div class="table-scroll" role="region" aria-labelledby="outcomes-title" tabindex="0">
+          <table class="data-table data-table--metrics path-table" id="outcome-table" aria-labelledby="outcomes-title">
+            <colgroup>
+              <col class="path-col-chain">
+              <col class="path-col-count">
+              <col class="path-col-share">
+              <col class="path-col-duration">
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col"><button class="sort-button" type="button" data-outcome-sort="chain">Цепочка<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th class="num-cell" scope="col" aria-sort="descending"><button class="sort-button" type="button" data-outcome-sort="episodes">Случаев<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                <th class="num-cell" scope="col"><button class="sort-button" type="button" data-outcome-sort="share">Доля случаев<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th class="num-cell" scope="col"><button class="sort-button" type="button" data-outcome-sort="duration">Типичная длительность<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+              </tr>
+            </thead>
+            <tbody id="outcome-rows"></tbody>
+          </table>
+        </div>
       </section>
 
       <section class="panel" aria-labelledby="mix-title">
@@ -174,24 +222,30 @@
         <div class="mix-grid" id="mix-grid">
           <div class="mix-block">
             <h3 id="aging-title">Давность</h3>
-            <table class="reason-table" aria-labelledby="aging-title">
-              <thead><tr><th scope="col">Срок</th><th scope="col">Салонов</th><th scope="col">Доля</th></tr></thead>
-              <tbody id="aging-rows"></tbody>
-            </table>
-          </div>
-          <div class="mix-block">
-            <h3 id="crm-title">CRM</h3>
-            <table class="reason-table" aria-labelledby="crm-title">
-              <thead><tr><th scope="col">CRM</th><th scope="col">Салонов</th><th scope="col">Доля</th></tr></thead>
-              <tbody id="crm-rows"></tbody>
-            </table>
+            <div class="table-scroll">
+              <table class="data-table data-table--metrics" aria-labelledby="aging-title">
+                <thead><tr><th scope="col">Срок</th><th scope="col">Салонов</th><th scope="col">Доля салонов</th></tr></thead>
+                <tbody id="aging-rows"></tbody>
+              </table>
+            </div>
           </div>
           <div class="mix-block">
             <h3 id="origins-title">Откуда вошли</h3>
-            <table class="reason-table" aria-labelledby="origins-title">
-              <thead><tr><th scope="col">Предыдущий статус</th><th scope="col">Салонов</th><th scope="col">Доля</th></tr></thead>
-              <tbody id="origin-rows"></tbody>
-            </table>
+            <div class="table-scroll">
+              <table class="data-table data-table--metrics" aria-labelledby="origins-title">
+                <thead><tr><th scope="col">Предыдущий статус</th><th scope="col">Салонов</th><th scope="col">Доля салонов</th></tr></thead>
+                <tbody id="origin-rows"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="mix-block">
+            <h3 id="exits-title">Куда ушли</h3>
+            <div class="table-scroll">
+              <table class="data-table data-table--metrics" aria-labelledby="exits-title">
+                <thead><tr><th scope="col">Следующий статус</th><th scope="col">Переходов</th><th scope="col">Доля переходов</th></tr></thead>
+                <tbody id="exit-rows"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>
@@ -199,11 +253,12 @@
       <section class="panel" aria-labelledby="salons-title">
         <div class="flow-header">
           <h2 id="salons-title">Салоны в trial</h2>
-          <button class="refresh-control download-control" id="download-salons" type="button" disabled>Скачать CSV</button>
+          <button class="refresh-control download-control" id="download-salons" title="Вся текущая выборка в порядке сортировки" type="button" disabled>Скачать CSV</button>
         </div>
+        <p class="hint" id="salon-count" role="status"></p>
         <p class="hint" id="salons-empty" hidden>Салонов в этом статусе нет.</p>
-        <div class="salon-scroll" id="salons-scroll" role="region" aria-labelledby="salons-title" tabindex="0">
-          <table class="salon-table" aria-labelledby="salons-title">
+        <div class="table-scroll" id="salons-scroll" role="region" aria-labelledby="salons-title" tabindex="0">
+          <table class="data-table data-table--sticky salon-table" aria-labelledby="salons-title">
             <colgroup>
               <col class="salon-col-name">
               <col class="salon-col-crm">
@@ -220,12 +275,12 @@
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="name">Салон<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="crm">CRM<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="tariff">Тариф<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                <th scope="col" class="status-days" aria-sort="descending"><button class="sort-button" type="button" data-salon-sort="daysInStatus">Дней в статусе<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                <th scope="col" class="num-cell" aria-sort="descending"><button class="sort-button" type="button" data-salon-sort="daysInStatus">Дней в статусе<span class="sort-icon" aria-hidden="true">↓</span></button></th>
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="createdAt">Создан<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                <th scope="col"><span class="header-label">Контактное лицо</span></th>
-                <th scope="col"><span class="header-label">Телефон</span></th>
+                <th scope="col">Контактное лицо</th>
+                <th scope="col">Телефон</th>
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="address">Адрес<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                <th scope="col"><span class="header-label">organization_id</span></th>
+                <th scope="col">organization_id</th>
               </tr>
             </thead>
             <tbody id="salon-rows"></tbody>

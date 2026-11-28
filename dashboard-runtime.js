@@ -158,26 +158,109 @@
     if (openLive) openLive.hidden = true;
   }
 
-  function formatSnapshotStamp(iso) {
-    if (!iso) return '';
+  const integer = new Intl.NumberFormat('ru-RU');
+  const percent = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+  const moscowStamp = new Intl.DateTimeFormat('ru-RU', {
+    day: 'numeric', month: 'long', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Moscow',
+  });
+
+  function formatCount(value) {
+    return value == null || value === '' || !Number.isFinite(Number(value)) ? '—' : integer.format(value);
+  }
+
+  function formatShare(numerator, denominator) {
+    return numerator != null && denominator > 0 ? `${percent.format(100 * numerator / denominator)} %` : '—';
+  }
+
+  function formatMoscowStamp(date) {
     const parts = Object.fromEntries(
-      new Intl.DateTimeFormat('ru-RU', {
-        day: 'numeric', month: 'long', year: 'numeric',
-        hour: '2-digit', minute: '2-digit',
-        hourCycle: 'h23', timeZone: 'Europe/Moscow',
-      }).formatToParts(new Date(iso))
+      moscowStamp.formatToParts(date)
         .filter(part => part.type !== 'literal')
         .map(part => [part.type, part.value]),
     );
-    return `Срез от ${parts.day} ${parts.month} ${parts.year} года, ${parts.hour}:${parts.minute} МСК`;
+    return `${parts.day} ${parts.month} ${parts.year} года, ${parts.hour}:${parts.minute} МСК`;
+  }
+
+  function formatDataAsOf(date) {
+    return `Данные на ${formatMoscowStamp(date)}`;
   }
 
   function showStaticStamp(data) {
     if (!isStatic()) return;
     const status = document.getElementById('refresh-status');
     if (status && data?.snapshot) {
-      status.textContent = formatSnapshotStamp(data.snapshot);
+      status.textContent = `Срез от ${formatMoscowStamp(new Date(data.snapshot))}`;
       status.removeAttribute('data-error');
+    }
+  }
+
+  function showSnapshotError(status, hasSnapshot) {
+    status.setAttribute('data-error', '');
+    status.textContent = hasSnapshot
+      ? 'Не удалось обновить данные. Показан последний доступный срез.'
+      : isStatic() ? 'Не удалось открыть сохранённый срез.' : 'Не удалось загрузить данные.';
+  }
+
+  function selectedFilterLabels(selects) {
+    return selects.filter(select => select.value).map(select =>
+      `${select.labels[0].textContent.trim()}: ${select.selectedOptions[0].textContent.trim()}`);
+  }
+
+  function renderSalonPage(count, requestedPage, perPage, { filtered = false, emptyMessage } = {}) {
+    const pageCount = Math.ceil(count / perPage);
+    const page = Math.max(1, Math.min(requestedPage, pageCount));
+    const start = (page - 1) * perPage;
+    const end = Math.min(start + perPage, count);
+    document.getElementById('salon-count').textContent = `Найдено салонов: ${integer.format(count)}`;
+    document.getElementById('salons-scroll').hidden = count === 0;
+    const empty = document.getElementById('salons-empty');
+    empty.hidden = count > 0;
+    if (!count) {
+      empty.textContent = emptyMessage ?? (filtered
+        ? 'По выбранным фильтрам салоны не найдены.' : 'Салонов в этом статусе нет.');
+    }
+    document.getElementById('download-salons').disabled = count === 0;
+
+    const pagination = document.getElementById('salon-pagination');
+    pagination.hidden = count === 0;
+    const navigation = pagination.querySelector('.flow-controls');
+    navigation.hidden = pageCount <= 1;
+    document.getElementById('salon-prev').disabled = page <= 1;
+    document.getElementById('salon-next').disabled = page >= pageCount;
+    document.getElementById('salon-page-info').textContent = count
+      ? `${integer.format(start + 1)}–${integer.format(end)} из ${integer.format(count)} · Страница ${integer.format(page)} из ${integer.format(pageCount)}`
+      : '';
+    return { page, start, end };
+  }
+
+  function csvCell(value, forceText = false) {
+    const text = String(value ?? '');
+    const protectedText = text && (forceText || /^\s*[=+\-@]|^[\t\r\n]/.test(text)) ? `'${text}` : text;
+    return `"${protectedText.replaceAll('"', '""')}"`;
+  }
+
+  function downloadCsv(lines, filename) {
+    const file = new Blob(['\uFEFF', lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function setTableSort(buttons, activeButton, ascending) {
+    for (const button of buttons) {
+      const heading = button.closest('th');
+      const icon = button.querySelector('.sort-icon');
+      if (button === activeButton) {
+        heading.setAttribute('aria-sort', ascending ? 'ascending' : 'descending');
+        icon.textContent = ascending ? '↑' : '↓';
+      } else {
+        heading.removeAttribute('aria-sort');
+        icon.textContent = '↕';
+      }
     }
   }
 
@@ -188,6 +271,15 @@
     prepareStaticUi,
     showStaticStamp,
     detailFromApiPath,
+    setTableSort,
+    formatDataAsOf,
+    formatCount,
+    formatShare,
+    showSnapshotError,
+    selectedFilterLabels,
+    renderSalonPage,
+    csvCell,
+    downloadCsv,
   };
 
   if (document.readyState === 'loading') {

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Аккаунтинг</title>
+  <link rel="stylesheet" href="./accounting-shared.css">
   <script src="./auth.js"></script>
   <script src="./dashboard-runtime.js"></script>
   <script src="./accounting-monthly.js" defer></script>
@@ -55,6 +56,7 @@
       align-items: flex-start;
       justify-content: space-between;
       gap: 0 1.5rem;
+      margin: 0;
     }
 
     .refresh-tools {
@@ -158,86 +160,11 @@
       font-size: 0.8125rem;
     }
 
-    .table-scroll {
-      overflow-x: auto;
-      border: 1px solid var(--rule);
-      border-top: 3px solid var(--accent);
-      background: var(--surface);
-    }
-
-    :is(.table-scroll, .sort-button, .refresh-control):focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 3px;
-    }
-
-    table {
-      width: 100%;
-      min-width: 55rem;
-      table-layout: fixed;
-      border-collapse: separate;
-      border-spacing: 0;
-      font-size: clamp(0.875rem, 2.4vw, 1rem);
-      font-variant-numeric: tabular-nums;
-    }
-
+    #monthly-table { min-width: 55rem; table-layout: fixed; }
     .month-column { width: 17%; }
     .total-column { width: 16%; }
     .conversion-column { width: 9%; }
     .payment-column { width: 15%; }
-
-    th,
-    td {
-      padding: 0.6rem 0.875rem;
-      text-align: right;
-    }
-
-    th:first-child {
-      text-align: left;
-    }
-
-    thead th {
-      background: var(--pending);
-      color: var(--muted);
-      font-size: 0.875em;
-      font-weight: 500;
-      line-height: 1.25;
-      padding-block: 0.375rem;
-      vertical-align: middle;
-    }
-
-    .sort-button {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      width: 100%;
-      min-height: 2.25rem;
-      gap: 0.3em;
-      padding: 0;
-      border: 0;
-      background: transparent;
-      color: inherit;
-      font: inherit;
-      text-align: inherit;
-      cursor: pointer;
-    }
-
-    .sort-button:hover,
-    th[aria-sort] .sort-button { color: var(--ink); }
-    th:first-child .sort-button { justify-content: flex-start; }
-    .sort-icon { flex: 0 0 0.85em; text-align: center; }
-
-    tbody :is(th, td) {
-      border-top: 1px solid var(--rule);
-    }
-
-    tbody th {
-      font-weight: 500;
-      white-space: nowrap;
-    }
-
-    tbody td {
-      white-space: nowrap;
-    }
 
     .metric {
       display: grid;
@@ -275,6 +202,176 @@
       background: var(--pending);
     }
 
+    .debt-section {
+      margin: 1.5rem 0 0;
+    }
+
+    .debt-section h2 {
+      margin: 0 0 0.35rem;
+      color: var(--accent);
+      font: 600 1.125rem / 1.3 Georgia, serif;
+    }
+
+    .debt-section h3 {
+      margin: 0 0 0.35rem;
+      color: var(--ink);
+      font: 600 0.9375rem / 1.3 Georgia, serif;
+    }
+
+    .debt-tables {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+      gap: 1rem;
+      align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      .debt-tables { grid-template-columns: 1fr; }
+    }
+
+    .debt-hint {
+      margin: 0 0 0.75rem;
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+
+    .monthly-scroll, .debt-tables .table-scroll { margin-top: 0; }
+    .debt-table { min-width: 22rem; table-layout: fixed; }
+
+    .debt-status-link {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .debt-status-link:hover {
+      text-decoration: underline;
+    }
+
+    .debt-status-link:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .debt-chart-block {
+      margin-top: 1.25rem;
+      padding: 0.85rem 0.875rem 0.75rem;
+      border: 1px solid var(--rule);
+      border-top: 3px solid var(--accent);
+      background: var(--surface);
+      border-radius: 0.25rem;
+    }
+
+    .debt-chart-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.75rem 1rem;
+    }
+
+    .debt-chart-header h3 {
+      margin: 0;
+      color: var(--accent);
+      font: 600 1rem / 1.3 Georgia, serif;
+    }
+
+    .flow-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem;
+    }
+
+    .flow-toggle {
+      padding: 0.35rem 0.65rem;
+      border: 1px solid var(--rule);
+      border-radius: 0.25rem;
+      background: var(--surface);
+      color: var(--ink);
+      font: inherit;
+      font-size: 0.8125rem;
+      cursor: pointer;
+    }
+
+    .flow-toggle[aria-pressed="true"] {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: var(--surface);
+    }
+
+    .debt-status-filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem;
+      margin-top: 0.75rem;
+    }
+
+    .debt-status-filters .flow-toggle[data-status="active"][aria-pressed="true"] { --accent: var(--increase); border-color: var(--increase); background: var(--increase); }
+    .debt-status-filters .flow-toggle[data-status="trial"][aria-pressed="true"] { --accent: #987018; border-color: #987018; background: #987018; }
+    .debt-status-filters .flow-toggle[data-status="payment_error"][aria-pressed="true"] { --accent: var(--decrease); border-color: var(--decrease); background: var(--decrease); }
+    .debt-status-filters .flow-toggle[data-status="sync_failed"][aria-pressed="true"] { --accent: #6b5890; border-color: #6b5890; background: #6b5890; }
+    .debt-status-filters .flow-toggle[data-status="disabled"][aria-pressed="true"] { --accent: #68737a; border-color: #68737a; background: #68737a; }
+
+    .debt-chart-scroll {
+      margin-top: 0.65rem;
+      overflow-x: auto;
+    }
+
+    .debt-combo-frame {
+      position: relative;
+      --chart-line: var(--accent);
+      min-width: 28rem;
+    }
+
+    .debt-combo-canvas {
+      display: block;
+      width: 100%;
+      height: 16rem;
+    }
+
+    .debt-chart-points {
+      position: absolute;
+      inset: 0 3.25rem 1.65rem;
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+    }
+
+    .debt-chart-point {
+      padding: 0;
+      border: 0;
+      border-radius: 0.2rem;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .debt-chart-point[aria-pressed="true"] {
+      background: color-mix(in srgb, var(--pending) 80%, transparent);
+    }
+
+    .debt-chart-tooltip {
+      position: absolute;
+      top: 0.5rem;
+      z-index: 2;
+      max-width: 18rem;
+      padding: 0.55rem 0.7rem;
+      border: 1px solid var(--rule);
+      border-radius: 0.25rem;
+      background: var(--surface);
+      box-shadow: 0 0.35rem 1rem rgb(23 37 33 / 12%);
+      font-size: 0.8125rem;
+      line-height: 1.35;
+    }
+
+    .debt-chart-tooltip strong { display: block; margin-bottom: 0.2rem; }
+    .debt-chart-tooltip span, .debt-chart-tooltip small { display: block; color: var(--muted); }
+    .debt-chart-tooltip small { margin-top: 0.25rem; font-size: 0.75rem; }
+
+    .debt-chart-detail {
+      margin: 0.55rem 0 0;
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+
     .notes {
       max-width: 72ch;
       margin-top: 1rem;
@@ -288,16 +385,6 @@
 
     @media screen and (max-width: 59rem) {
       .summary-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-
-      tr > th:first-child {
-        position: sticky;
-        inset-inline-start: 0;
-        z-index: 1;
-        box-shadow: 1px 0 var(--rule);
-      }
-
-      tbody th:first-child { background: var(--surface); }
-      .pending th:first-child { background: var(--pending); }
     }
 
     @media screen and (max-width: 36rem) {
@@ -312,8 +399,9 @@
       .refresh-tools, .sort-icon { display: none; }
       .summary-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .table-scroll { overflow: visible; }
-      table { min-width: 0; font-size: 0.75rem; }
-      th, td { padding-inline: 0.375rem; }
+      #monthly-table, .debt-table { min-width: 0; font-size: 0.75rem; }
+      .data-table :is(th, td) { padding-inline: 0.375rem; }
+      .data-table thead th { height: auto; }
       .sort-button { min-height: 0; }
       .metric { column-gap: 0.25em; }
       thead { display: table-header-group; }
@@ -323,6 +411,14 @@
 </head>
 <body>
   <main>
+    <nav class="dash-nav" aria-label="Разделы">
+      <span aria-current="page">Аккаунтинг</span>
+      <a href="./trial.html">trial</a>
+      <a href="./active.html">active</a>
+      <a href="./payment-error.html">payment_error</a>
+      <a href="./sync-failed.html">sync_failed</a>
+      <a href="./disabled.html">disabled</a>
+    </nav>
     <header class="page-header">
       <div>
         <h1 id="title">Аккаунтинг</h1>
@@ -343,16 +439,12 @@
           <dt>Всего салонов</dt>
           <dd><span class="summary-value">—</span><span class="summary-caption">На дату среза</span></dd>
         </div>
-        <div class="summary-card" data-status="active">
-          <dt><a class="summary-detail" href="./active.html">active <span aria-hidden="true">→</span></a></dt>
-          <dd><span class="summary-value">—</span><span class="summary-caption"><span class="summary-share">—</span> от всех</span></dd>
-        </div>
         <div class="summary-card" data-status="trial">
           <dt><a class="summary-detail" href="./trial.html">trial <span aria-hidden="true">→</span></a></dt>
           <dd><span class="summary-value">—</span><span class="summary-caption"><span class="summary-share">—</span> от всех</span></dd>
         </div>
-        <div class="summary-card" data-status="disabled">
-          <dt><a class="summary-detail" href="./disabled.html">disabled <span aria-hidden="true">→</span></a></dt>
+        <div class="summary-card" data-status="active">
+          <dt><a class="summary-detail" href="./active.html">active <span aria-hidden="true">→</span></a></dt>
           <dd><span class="summary-value">—</span><span class="summary-caption"><span class="summary-share">—</span> от всех</span></dd>
         </div>
         <div class="summary-card" data-status="payment_error">
@@ -363,161 +455,97 @@
           <dt><a class="summary-detail" href="./sync-failed.html">sync_failed <span aria-hidden="true">→</span></a></dt>
           <dd><span class="summary-value">—</span><span class="summary-caption"><span class="summary-share">—</span> от всех</span></dd>
         </div>
+        <div class="summary-card" data-status="disabled">
+          <dt><a class="summary-detail" href="./disabled.html">disabled <span aria-hidden="true">→</span></a></dt>
+          <dd><span class="summary-value">—</span><span class="summary-caption"><span class="summary-share">—</span> от всех</span></dd>
+        </div>
       </dl>
     </section>
 
-    <div class="table-scroll" role="region" aria-labelledby="title" tabindex="0">
-      <table aria-labelledby="title" aria-describedby="total-method method">
-        <colgroup>
-          <col class="month-column">
-          <col class="total-column">
-          <col span="2">
-          <col class="conversion-column">
-          <col class="payment-column">
-          <col span="2">
-        </colgroup>
-        <thead>
-          <tr>
-            <th scope="col" aria-sort="ascending"><button class="sort-button" type="button">Месяц<span class="sort-icon" aria-hidden="true">↑</span></button></th>
-            <th scope="col"><button class="sort-button" type="button">Всего салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-            <th scope="col"><button class="sort-button" type="button">Trial<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-            <th scope="col"><button class="sort-button" type="button">Active<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-            <th scope="col"><button class="sort-button" type="button">С1<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-            <th scope="col"><button class="sort-button" type="button">Payment Error<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-            <th scope="col"><button class="sort-button" type="button">Sync Error<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-            <th scope="col"><button class="sort-button" type="button">Disabled<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr data-month="2025-12">
-            <th scope="row">Декабрь 2025</th>
-            <td><span class="metric"><span>504</span> <span class="delta increase">+337</span></span></td>
-            <td><span class="metric"><span>337</span> <span class="delta">—</span></span></td>
-            <td><span class="metric"><span>218</span> <span class="delta">—</span></span></td>
-            <td class="conversion">64,7%</td>
-            <td><span class="metric"><span>10</span> <span class="delta increase">+2</span></span></td>
-            <td><span class="metric"><span>5</span> <span class="delta increase">+2</span></span></td>
-            <td><span class="metric"><span>261</span> <span class="delta increase">+153</span></span></td>
-          </tr>
-          <tr data-month="2026-01">
-            <th scope="row">Январь 2026</th>
-            <td><span class="metric"><span>621</span> <span class="delta increase">+117</span></span></td>
-            <td><span class="metric"><span>117</span> <span class="delta decrease">−220</span></span></td>
-            <td><span class="metric"><span>92</span> <span class="delta decrease">−126</span></span></td>
-            <td class="conversion">78,6%</td>
-            <td><span class="metric"><span>2</span> <span class="delta decrease">−8</span></span></td>
-            <td><span class="metric"><span>4</span> <span class="delta decrease">−1</span></span></td>
-            <td><span class="metric"><span>92</span> <span class="delta decrease">−169</span></span></td>
-          </tr>
-          <tr data-month="2026-02">
-            <th scope="row">Февраль</th>
-            <td><span class="metric"><span>818</span> <span class="delta increase">+197</span></span></td>
-            <td><span class="metric"><span>197</span> <span class="delta increase">+80</span></span></td>
-            <td><span class="metric"><span>150</span> <span class="delta increase">+58</span></span></td>
-            <td class="conversion">76,1%</td>
-            <td><span class="metric"><span>9</span> <span class="delta increase">+7</span></span></td>
-            <td><span class="metric"><span>3</span> <span class="delta decrease">−1</span></span></td>
-            <td><span class="metric"><span>135</span> <span class="delta increase">+43</span></span></td>
-          </tr>
-          <tr data-month="2026-03">
-            <th scope="row">Март</th>
-            <td><span class="metric"><span>999</span> <span class="delta increase">+181</span></span></td>
-            <td><span class="metric"><span>181</span> <span class="delta decrease">−16</span></span></td>
-            <td><span class="metric"><span>162</span> <span class="delta increase">+12</span></span></td>
-            <td class="conversion">89,5%</td>
-            <td><span class="metric"><span>10</span> <span class="delta increase">+1</span></span></td>
-            <td><span class="metric"><span>10</span> <span class="delta increase">+7</span></span></td>
-            <td><span class="metric"><span>103</span> <span class="delta decrease">−32</span></span></td>
-          </tr>
-          <tr data-month="2026-04">
-            <th scope="row">Апрель</th>
-            <td><span class="metric"><span>1 240</span> <span class="delta increase">+241</span></span></td>
-            <td><span class="metric"><span>241</span> <span class="delta increase">+60</span></span></td>
-            <td><span class="metric"><span>204</span> <span class="delta increase">+42</span></span></td>
-            <td class="conversion">84,6%</td>
-            <td><span class="metric"><span>9</span> <span class="delta decrease">−1</span></span></td>
-            <td><span class="metric"><span>8</span> <span class="delta decrease">−2</span></span></td>
-            <td><span class="metric"><span>157</span> <span class="delta increase">+54</span></span></td>
-          </tr>
-          <tr data-month="2026-05">
-            <th scope="row">Май</th>
-            <td><span class="metric"><span>1 399</span> <span class="delta increase">+159</span></span></td>
-            <td><span class="metric"><span>159</span> <span class="delta decrease">−82</span></span></td>
-            <td><span class="metric"><span>134</span> <span class="delta decrease">−70</span></span></td>
-            <td class="conversion">84,3%</td>
-            <td><span class="metric"><span>11</span> <span class="delta increase">+2</span></span></td>
-            <td><span class="metric"><span>5</span> <span class="delta decrease">−3</span></span></td>
-            <td><span class="metric"><span>96</span> <span class="delta decrease">−61</span></span></td>
-          </tr>
-          <tr data-month="2026-06">
-            <th scope="row">Июнь</th>
-            <td><span class="metric"><span>1 540</span> <span class="delta increase">+141</span></span></td>
-            <td><span class="metric"><span>141</span> <span class="delta decrease">−18</span></span></td>
-            <td><span class="metric"><span>85</span> <span class="delta decrease">−49</span></span></td>
-            <td class="conversion">60,3%</td>
-            <td><span class="metric"><span>4</span> <span class="delta decrease">−7</span></span></td>
-            <td><span class="metric"><span>12</span> <span class="delta increase">+7</span></span></td>
-            <td><span class="metric"><span>49</span> <span class="delta decrease">−47</span></span></td>
-          </tr>
-          <tr data-month="2026-07">
-            <th scope="row">Июль</th>
-            <td><span class="metric"><span>1 665</span> <span class="delta increase">+125</span></span></td>
-            <td><span class="metric"><span>125</span> <span class="delta decrease">−16</span></span></td>
-            <td><span class="metric"><span>95</span> <span class="delta increase">+10</span></span></td>
-            <td class="conversion">76,0%</td>
-            <td><span class="metric"><span>7</span> <span class="delta increase">+3</span></span></td>
-            <td><span class="metric"><span>11</span> <span class="delta decrease">−1</span></span></td>
-            <td><span class="metric"><span>51</span> <span class="delta increase">+2</span></span></td>
-          </tr>
-          <tr data-month="2026-08">
-            <th scope="row">Август</th>
-            <td><span class="metric"><span>1 780</span> <span class="delta increase">+115</span></span></td>
-            <td><span class="metric"><span>115</span> <span class="delta decrease">−10</span></span></td>
-            <td><span class="metric"><span>97</span> <span class="delta increase">+2</span></span></td>
-            <td class="conversion">84,3%</td>
-            <td><span class="metric"><span>9</span> <span class="delta increase">+2</span></span></td>
-            <td><span class="metric"><span>10</span> <span class="delta decrease">−1</span></span></td>
-            <td><span class="metric"><span>36</span> <span class="delta decrease">−15</span></span></td>
-          </tr>
-          <tr data-month="2026-09">
-            <th scope="row">Сентябрь</th>
-            <td><span class="metric"><span>1 985</span> <span class="delta increase">+205</span></span></td>
-            <td><span class="metric"><span>205</span> <span class="delta increase">+90</span></span></td>
-            <td><span class="metric"><span>94</span> <span class="delta decrease">−3</span></span></td>
-            <td class="conversion">45,9%</td>
-            <td><span class="metric"><span>15</span> <span class="delta increase">+6</span></span></td>
-            <td><span class="metric"><span>22</span> <span class="delta increase">+12</span></span></td>
-            <td><span class="metric"><span>28</span> <span class="delta decrease">−8</span></span></td>
-          </tr>
-          <tr class="pending" data-month="2026-10">
-            <th scope="row">Октябрь</th>
-            <td><span class="metric"><span>2 121</span> <span class="delta increase">+136</span></span></td>
-            <td><span class="metric"><span>108</span> <span class="delta decrease">−97</span></span></td>
-            <td><span class="metric"><span>69</span> <span class="delta decrease">−25</span></span></td>
-            <td class="conversion"><span class="conversion-value">63,9%<sup>*</sup></span></td>
-            <td><span class="metric"><span>8</span> <span class="delta decrease">−7</span></span></td>
-            <td><span class="metric"><span>18</span> <span class="delta decrease">−4</span></span></td>
-            <td><span class="metric"><span>27</span> <span class="delta decrease">−1</span></span></td>
-          </tr>
-          <tr class="pending" data-month="2026-11">
-            <th scope="row">Ноябрь</th>
-            <td><span class="metric"><span>2 302</span> <span class="delta increase">+181</span></span></td>
-            <td><span class="metric"><span>0</span> <span class="delta">—</span></span></td>
-            <td><span class="metric"><span>0</span> <span class="delta">—</span></span></td>
-            <td class="conversion" aria-label="Пока нет данных">—</td>
-            <td><span class="metric"><span>17</span> <span class="delta increase">+9</span></span></td>
-            <td><span class="metric"><span>21</span> <span class="delta increase">+3</span></span></td>
-            <td><span class="metric"><span>16</span> <span class="delta decrease">−11</span></span></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <section class="debt-section" aria-labelledby="debt-title">
+      <h2 id="debt-title">Долг</h2>
+      <div class="debt-tables">
+        <div>
+          <h3 id="debt-by-status-title">По статусу</h3>
+          <div class="table-scroll" role="region" aria-labelledby="debt-by-status-title" tabindex="0">
+            <table class="data-table data-table--metrics debt-table" aria-labelledby="debt-by-status-title">
+              <thead>
+                <tr>
+                  <th scope="col" aria-sort="ascending"><button class="sort-button" type="button" data-debt-sort="status">Статус<span class="sort-icon" aria-hidden="true">↑</span></button></th>
+                  <th scope="col"><button class="sort-button" type="button" data-debt-sort="debt">Долг<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button class="sort-button" type="button" data-debt-sort="share">Доля долга<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button class="sort-button" type="button" data-debt-sort="salonsWithDebt">Салонов с долгом<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                </tr>
+              </thead>
+              <tbody id="debt-rows">
+                <tr class="table-total">
+                  <th scope="row">Всего</th>
+                  <td>—</td>
+                  <td>—</td>
+                  <td>—</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div>
+          <h3 id="debt-by-tariff-title">По тарифу</h3>
+          <div class="table-scroll" role="region" aria-labelledby="debt-by-tariff-title" tabindex="0">
+            <table class="data-table data-table--metrics debt-table" aria-labelledby="debt-by-tariff-title">
+              <thead>
+                <tr>
+                  <th scope="col">Тариф</th>
+                  <th scope="col">Долг</th>
+                  <th scope="col">Доля долга</th>
+                  <th scope="col">Салонов с долгом</th>
+                </tr>
+              </thead>
+              <tbody id="debt-tariff-rows">
+                <tr class="table-total">
+                  <th scope="row">Всего</th>
+                  <td>—</td>
+                  <td>—</td>
+                  <td>—</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
 
-    <footer class="notes">
-      <p id="total-method">«Всего салонов» — накопленный итог на конец месяца, с отключёнными. За текущий месяц — на дату среза.</p>
-      <p id="method">Trial — подключённые в месяце, у которых уже прошло 30 дней. Active — из них впервые активировались за эти 30 дней. С1 = Active / Trial. Активация: успешная оплата или ручное включение.</p>
-      <p>* Предварительная С1: у части салонов ещё нет полных 30 дней.</p>
-    </footer>
+      <div class="debt-chart-block" aria-labelledby="debt-chart-title">
+        <div class="debt-chart-header">
+          <h3 id="debt-chart-title">Изменение долга</h3>
+          <div class="flow-controls" id="debt-period" role="group" aria-label="Период графика долга">
+            <button class="flow-toggle" type="button" data-period="week" aria-pressed="false">По неделям</button>
+            <button class="flow-toggle" type="button" data-period="month" aria-pressed="true">По месяцам</button>
+          </div>
+        </div>
+        <div class="debt-status-filters" id="debt-status-filters" role="group" aria-label="Статусы в сумме долга">
+          <button class="flow-toggle" type="button" data-debt-filter="all" aria-pressed="true">Все</button>
+          <button class="flow-toggle" type="button" data-status="trial" aria-pressed="true">trial</button>
+          <button class="flow-toggle" type="button" data-status="active" aria-pressed="true">active</button>
+          <button class="flow-toggle" type="button" data-status="payment_error" aria-pressed="true">payment_error</button>
+          <button class="flow-toggle" type="button" data-status="sync_failed" aria-pressed="true">sync_failed</button>
+          <button class="flow-toggle" type="button" data-status="disabled" aria-pressed="true">disabled</button>
+        </div>
+        <p class="debt-hint" id="debt-chart-empty" hidden>Не удалось построить оценку и нет сохранённых срезов.</p>
+        <div class="debt-chart-scroll" id="debt-chart" role="region" aria-labelledby="debt-chart-title" tabindex="0">
+          <div class="debt-combo-frame" id="debt-combo-frame">
+            <canvas class="debt-combo-canvas" id="debt-combo-canvas" aria-hidden="true"></canvas>
+            <div class="debt-chart-points" id="debt-chart-points"></div>
+            <div class="debt-chart-tooltip" id="debt-chart-tooltip" role="tooltip" hidden>
+              <strong id="debt-tooltip-period"></strong>
+              <span id="debt-tooltip-amount"></span>
+              <span id="debt-tooltip-delta"></span>
+              <small id="debt-tooltip-note"></small>
+            </div>
+          </div>
+        </div>
+        <p class="debt-chart-detail" id="debt-chart-detail" role="status"></p>
+      </div>
+    </section>
+
     <!--
       Запрос для трёх столбцов статусов. Срез main_restore 2026-11-25 14:45:51.463465 UTC.
       Когорта 2025-11 нужна для расчёта декабрьских дельт.

@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="ru" data-dashboard-mode="static">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Отключения и возврат салонов · Аккаунтинг</title>
+  <link rel="stylesheet" href="./accounting-shared.css">
+  <script src="./auth.js"></script>
+  <script src="./dashboard-runtime.js"></script>
+  <script src="./accounting-queue-selection.js"></script>
+  <script src="./accounting-status-charts.js"></script>
+  <script src="./accounting-disabled-insights.js" defer></script>
+  <style>
+    :root {
+      --chart-line: #68737a;
+      --status: #68737a;
+    }
+    .insights-heading { flex: 1 1 32rem; min-width: 0; }
+    .insights-filters .filter-bar {
+      display: grid; align-items: end; margin-block: 0.7rem;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    }
+    .insights-filters .filter-field { min-width: 0; }
+    .insights-filters .filter-field :is(input, select) {
+      box-sizing: border-box; width: 100%; min-width: 0; font-size: 0.875rem;
+    }
+    .insights-filters input[aria-invalid="true"] { border-color: var(--decrease); }
+    .insight-details > summary {
+      width: fit-content; max-width: 100%; color: var(--accent); cursor: pointer; font-weight: 600;
+    }
+    .insights-filters .insight-details > summary { font-size: 0.875rem; }
+    .insight-details > summary:focus-visible,
+    .insights-filters :is(input, select):focus-visible {
+      outline: 2px solid var(--accent); outline-offset: 2px;
+    }
+    .insight-details > section { margin-top: 1rem; }
+    .insight-details h3, .cohort-return h3 { margin: 0; font-size: 0.9375rem; font-weight: 600; }
+    .insight-details ul { margin: 0.45rem 0 0; padding-inline-start: 1.1rem; }
+    .insight-details li + li { margin-top: 0.35rem; }
+    .example-meta { color: var(--muted); font-size: 0.8125rem; }
+    .cohort-return { margin-top: 1rem; }
+    .return-speed {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+      gap: 0.5rem; margin: 0.5rem 0 0;
+    }
+    .return-speed > div {
+      display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.6rem;
+      padding: 0.45rem 0.65rem; background: var(--pending); border-radius: 0.25rem;
+      font-size: 0.875rem;
+    }
+    .return-speed dt { font-weight: 600; }
+    .return-speed dd { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+    #period-error { color: var(--decrease); }
+    #cohort-filter-summary, .example-list { overflow-wrap: anywhere; }
+    .legend-flow-entered { flex: 0 0 0.55rem; height: 0.55rem; background: var(--decrease); }
+    .compare-table { min-width: 37rem; }
+    .insights-research-link { margin: 0 0 0.5rem; font-size: 0.875rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <nav class="dash-nav" aria-label="Разделы">
+      <a href="./index.html">Аккаунтинг</a>
+      <a href="./trial.html">trial</a>
+      <a href="./active.html">active</a>
+      <a href="./payment-error.html">payment_error</a>
+      <a href="./sync-failed.html">sync_failed</a>
+      <span aria-current="page">disabled</span>
+    </nav>
+    <header class="page-header">
+      <div class="insights-heading">
+        <h1>Отключения и возврат салонов</h1>
+        <p class="snapshot"><time id="snapshot">—</time></p>
+      </div>
+      <div>
+        <button class="refresh-control" id="refresh" type="button" disabled>Обновить из БД</button>
+        <p class="refresh-status" id="refresh-status" role="status"></p>
+      </div>
+    </header>
+
+    <div id="report" hidden>
+      <section class="panel insights-filters" aria-labelledby="filters-title">
+        <h2 id="filters-title">Период и фильтры</h2>
+        <p class="hint">Даты задают период отчёта. Остальные фильтры действуют на выборку отключений.</p>
+        <div class="filter-bar" id="filters">
+          <div class="filter-field">
+            <label for="filter-from">С (МСК)</label>
+            <input id="filter-from" type="date">
+          </div>
+          <div class="filter-field">
+            <label for="filter-to">По (МСК)</label>
+            <input id="filter-to" type="date">
+          </div>
+          <div class="filter-field">
+            <label for="filter-prev">Статус до отключения</label>
+            <select id="filter-prev"><option value="">Все</option></select>
+          </div>
+          <div class="filter-actions">
+            <button class="flow-toggle" id="reset-filters" type="button" disabled>Сбросить период и фильтры</button>
+          </div>
+        </div>
+        <p class="hint" id="period-error" role="status" hidden>Начало периода должно быть раньше окончания или совпадать с ним.</p>
+        <details class="insight-details" id="extra-filters">
+          <summary>Дополнительные фильтры</summary>
+          <div class="filter-bar">
+            <div class="filter-field">
+              <label for="filter-aging">Давность перехода</label>
+              <select id="filter-aging">
+                <option value="">Любая</option>
+                <option value="<30">до 30 дней</option>
+                <option value="30-90">30–90</option>
+                <option value="90-180">90–180</option>
+                <option value="180+">180+</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="filter-activated">Была активация</label>
+              <select id="filter-activated">
+                <option value="">Все</option>
+                <option value="yes">Да</option>
+                <option value="no">Нет</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="filter-tariff">Тариф</label>
+              <select id="filter-tariff"><option value="">Все</option></select>
+            </div>
+            <div class="filter-field">
+              <label for="filter-crm">CRM</label>
+              <select id="filter-crm"><option value="">Все</option></select>
+            </div>
+            <div class="filter-field">
+              <label for="filter-reason">Причина</label>
+              <select id="filter-reason"><option value="">Все</option></select>
+            </div>
+            <div class="filter-field">
+              <label for="filter-text-theme">Тема по тексту</label>
+              <select id="filter-text-theme"><option value="">Все</option></select>
+            </div>
+            <div class="filter-field">
+              <label for="filter-amo">Связь amoCRM</label>
+              <select id="filter-amo">
+                <option value="">Все</option>
+                <option value="confirmed">Подтверждена</option>
+                <option value="ambiguous">Неоднозначна</option>
+                <option value="org_only">Салон без даты эпизода</option>
+                <option value="unmatched">Нет связи</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="filter-band">Доходимость</label>
+              <select id="filter-band">
+                <option value="">Любая</option>
+                <option value="<35%">&lt;35%</option>
+                <option value="35–50%">35–50%</option>
+                <option value="50–65%">50–65%</option>
+                <option value="65%+">65%+</option>
+                <option value="no-outcome">Нет исхода визита</option>
+              </select>
+            </div>
+          </div>
+        </details>
+        <p class="hint" id="cohort-filter-summary" role="status" hidden></p>
+      </section>
+
+      <div id="report-content">
+        <div class="kpi-grid">
+          <section class="panel current" aria-labelledby="kpi-disabled-label">
+            <strong id="kpi-disabled-count">—</strong>
+            <span id="kpi-disabled-label">Салонов перешло в disabled</span>
+            <span class="kpi-note" id="kpi-disabled-note"></span>
+          </section>
+          <section class="panel current" aria-labelledby="kpi-active-label">
+            <strong id="kpi-active-count">—</strong>
+            <span id="kpi-active-label">Из active в disabled</span>
+            <span class="kpi-note" id="kpi-active-note"></span>
+          </section>
+          <section class="panel current" aria-labelledby="kpi-winback-label">
+            <strong id="kpi-winback-count">—</strong>
+            <span id="kpi-winback-label">Возвратов в active</span>
+            <span class="kpi-note" id="kpi-winback-note"></span>
+          </section>
+        </div>
+
+        <section class="panel" aria-labelledby="prev-title">
+          <div class="flow-header">
+            <h2 id="prev-title">Выборка отключений</h2>
+            <button class="row-action" id="open-queue" type="button" disabled>Открыть выборку в очереди →</button>
+          </div>
+          <p class="hint" id="prev-empty" hidden></p>
+          <div class="table-scroll" id="prev-wrap" role="region" aria-labelledby="prev-title" tabindex="0" hidden>
+            <table class="data-table data-table--metrics" aria-labelledby="prev-title">
+              <thead>
+                <tr>
+                  <th scope="col">Статус до отключения</th>
+                  <th scope="col">Салонов</th>
+                  <th scope="col">Отключений</th>
+                </tr>
+              </thead>
+              <tbody id="prev-rows"></tbody>
+            </table>
+          </div>
+          <section class="cohort-return" id="cohort-return" aria-labelledby="return-speed-title" hidden>
+            <h3 id="return-speed-title">Вернулись в active после отключения</h3>
+            <dl class="return-speed" id="return-speed" aria-describedby="return-speed-note"></dl>
+            <p class="hint" id="return-speed-note">В знаменателе отключения, с которых прошло 7 или 30 дней.</p>
+          </section>
+        </section>
+
+        <section class="panel" aria-labelledby="flows-title">
+          <div class="flow-header">
+            <h2 id="flows-title">Входы и выходы из disabled</h2>
+            <div class="flow-controls" id="flow-period" role="group" aria-label="Период переходов">
+              <button class="flow-toggle" type="button" data-period="day" aria-pressed="false">По дням</button>
+              <button class="flow-toggle" type="button" data-period="week" aria-pressed="true">По неделям</button>
+            </div>
+          </div>
+          <ul class="chart-legend" id="flow-legend" aria-label="Легенда переходов">
+            <li><span class="legend-winback-bars" aria-hidden="true"></span>Вышли из disabled</li>
+            <li><span class="legend-flow-entered" aria-hidden="true"></span>Вошли в disabled</li>
+            <li>Сальдо — входы минус выходы</li>
+          </ul>
+          <p class="hint" id="flows-empty" hidden>Пока нет данных о сменах статуса.</p>
+          <div class="chart-scroll" id="flows-scroll" role="region" aria-labelledby="flows-title" tabindex="0">
+            <div class="flow-grid" id="flow-grid"></div>
+          </div>
+          <p class="hint" id="flow-partial" hidden>* Неполный период</p>
+          <p class="hint" id="flow-selection" role="status" hidden></p>
+          <div class="mix-grid" id="transition-mix" hidden>
+            <div class="mix-block">
+              <h3 id="entered-from-title">Вошли в disabled из</h3>
+              <div class="table-scroll">
+                <table class="data-table data-table--metrics" aria-labelledby="entered-from-title">
+                  <thead><tr><th scope="col">Откуда</th><th scope="col">Переходов</th><th scope="col">Доля переходов</th></tr></thead>
+                  <tbody id="entered-from-rows"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="mix-block">
+              <h3 id="exited-to-title">Ушли из disabled в</h3>
+              <div class="table-scroll">
+                <table class="data-table data-table--metrics" aria-labelledby="exited-to-title">
+                  <thead><tr><th scope="col">Куда</th><th scope="col">Переходов</th><th scope="col">Доля переходов</th></tr></thead>
+                  <tbody id="exited-to-rows"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <p class="hint" id="transition-empty" hidden>За выбранный период переходов в истории статусов нет.</p>
+        </section>
+
+        <section class="panel" aria-labelledby="winback-title">
+          <div class="flow-header">
+            <h2 id="winback-title">Возвраты в active</h2>
+            <div class="flow-controls" id="winback-period" role="group" aria-label="Период возвратов">
+              <button class="flow-toggle" type="button" data-period="day" aria-pressed="false">По дням</button>
+              <button class="flow-toggle" type="button" data-period="week" aria-pressed="true">По неделям</button>
+              <button class="flow-toggle" type="button" data-period="month" aria-pressed="false">По месяцам</button>
+            </div>
+          </div>
+          <p class="hint">По дате перехода <code>disabled → active</code>.</p>
+          <ul class="chart-legend" id="winback-legend" aria-label="Легенда возвратов">
+            <li><span class="legend-area" aria-hidden="true"></span>Накопительно за выбранный период</li>
+            <li><span class="legend-winback-bars" aria-hidden="true"></span><span id="winback-bar-label">За неделю</span></li>
+          </ul>
+          <p class="hint" id="winback-empty" hidden>Нет данных о возвратах за выбранный период.</p>
+          <div class="chart-scroll" id="winback-chart" role="region" aria-labelledby="winback-title" tabindex="0">
+            <div class="combo-frame" id="winback-frame">
+              <canvas class="combo-canvas" id="winback-canvas" aria-hidden="true"></canvas>
+              <div class="weeks" id="winback-weeks"></div>
+              <div class="chart-tooltip" id="winback-tooltip" role="tooltip" hidden>
+                <strong id="winback-tooltip-period"></strong>
+                <span id="winback-tooltip-period-count"></span>
+                <span id="winback-tooltip-total"></span>
+              </div>
+            </div>
+          </div>
+          <p class="hint" id="winback-partial" hidden>* Неполный период</p>
+          <p class="week-detail" id="winback-detail" role="status"></p>
+        </section>
+
+        <details class="panel insight-details" id="about-data">
+          <summary>Методика и покрытие данных</summary>
+          <section aria-labelledby="coverage-title">
+            <h3 id="coverage-title">Покрытие журнала и amoCRM</h3>
+            <ul id="coverage-list"></ul>
+            <ul class="gap-list" id="gap-list"></ul>
+          </section>
+          <section aria-labelledby="showrate-title">
+            <h3 id="showrate-title">Доходимость по сопоставимым парам</h3>
+            <p class="hint" id="showrate-note"></p>
+            <p class="hint" id="showrate-empty" hidden></p>
+            <div class="table-scroll" id="showrate-wrap" role="region" aria-labelledby="showrate-title" tabindex="0" hidden>
+              <table class="data-table data-table--metrics compare-table" aria-labelledby="showrate-title">
+                <thead>
+                  <tr>
+                    <th scope="col">Группа</th>
+                    <th scope="col" class="num-cell">Пар</th>
+                    <th scope="col" class="num-cell">Пришли</th>
+                    <th scope="col" class="num-cell">Не явились</th>
+                    <th scope="col" class="num-cell">Доходимость</th>
+                    <th scope="col" class="num-cell">Отмены</th>
+                    <th scope="col" class="num-cell">Без исхода</th>
+                  </tr>
+                </thead>
+                <tbody id="showrate-rows"></tbody>
+              </table>
+            </div>
+          </section>
+        </details>
+
+        <footer>
+          <p class="insights-research-link"><a href="./disabled-refusals.html">Причины отказов и цитаты →</a></p>
+          <details class="panel insight-details" id="research-details">
+            <summary>Материалы исследования</summary>
+            <section aria-labelledby="subtype-title">
+              <h3 id="subtype-title">Запросы салонов на изменения</h3>
+              <p class="hint" id="subtype-coverage"></p>
+              <ul class="example-list" id="subtype-list"></ul>
+            </section>
+
+            <section aria-labelledby="slot-title">
+              <h3 id="slot-title">Примеры конфликтов записи</h3>
+              <p class="hint" id="slot-gap"></p>
+              <ul class="example-list" id="slot-list"></ul>
+            </section>
+          </details>
+        </footer>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
