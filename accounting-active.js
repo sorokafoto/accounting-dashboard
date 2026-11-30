@@ -17,11 +17,25 @@ const tariffRows = document.getElementById('tariff-rows');
 const crmRows = document.getElementById('crm-rows');
 const staffRows = document.getElementById('staff-rows');
 const cityRows = document.getElementById('city-rows');
+const mixSortButtons = Array.from(document.querySelectorAll('[data-mix-sort]'));
 const topRevenueRows = document.getElementById('top-revenue-rows');
 const topPaysRows = document.getElementById('top-pays-rows');
 const salonRows = document.getElementById('salon-rows');
 const downloadSalons = document.getElementById('download-salons');
 const salonSortButtons = Array.from(document.querySelectorAll('[data-salon-sort]'));
+const mixTargets = {
+  tariff: tariffRows,
+  crm: crmRows,
+  staff: staffRows,
+  city: cityRows,
+};
+const mixSortState = {
+  tariff: { column: 'salons', ascending: false },
+  crm: { column: 'salons', ascending: false },
+  staff: { column: 'label', ascending: true },
+  city: { column: 'salons', ascending: false },
+};
+let mixSnapshot = { total: 0, tariff: [], crm: [], staff: [], city: [] };
 const salonPrev = document.getElementById('salon-prev');
 const salonNext = document.getElementById('salon-next');
 const salonsPerPage = 25;
@@ -33,21 +47,12 @@ const enteredFromRows = document.getElementById('entered-from-rows');
 const exitedToRows = document.getElementById('exited-to-rows');
 const pathOutcomeRows = document.getElementById('path-outcome-rows');
 const pathOutcomeSortButtons = Array.from(document.querySelectorAll('[data-path-outcome-sort]'));
-const monthlyRows = document.getElementById('monthly-rows');
-const monthlyTemplate = monthlyRows.firstElementChild.cloneNode(true);
-const monthlySortButtons = Array.from(document.querySelectorAll('[data-monthly-sort]'));
 const integer = new Intl.NumberFormat('ru-RU');
 const money = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
 const salonCollator = new Intl.Collator('ru-RU', { numeric: true, sensitivity: 'base' });
 const signed = new Intl.NumberFormat('ru-RU', { signDisplay: 'exceptZero' });
 const percent = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
-const monthNames = new Intl.DateTimeFormat('ru-RU', { month: 'long', timeZone: 'UTC' });
-const monthlyMetricColumns = new Map([
-  [1, 'total'], [2, 'trial'], [3, 'active'], [5, 'paymentError'], [6, 'syncError'], [7, 'disabled'],
-]);
-let monthlySortColumn = 0;
-let monthlyAscending = true;
 
 const exportDate = new Intl.DateTimeFormat('sv-SE', {
   year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Moscow',
@@ -89,6 +94,13 @@ const OUTCOME_LABELS = {
   no_bookings_covered: 'Салон active, записей от Алики нет',
   insufficient: 'Данных недостаточно',
 };
+const DIRECTION_OUTCOME_LABELS = {
+  has_visit: 'Был хотя бы один визит',
+  known_no_visit: 'Были записи, визитов не было',
+  partial_unknown: 'Есть запись с неизвестным исходом',
+  no_bookings_covered: 'Записей от Алики нет',
+  insufficient: 'Недостаточно данных',
+};
 const SPECIALTIES = [
   'barber', 'nails', 'epilation', 'cosmetology', 'massage_spa',
   'brows_lashes', 'hair', 'beauty', 'multi', 'unknown',
@@ -112,7 +124,7 @@ const TENURE_LABELS = {
 };
 const VOLUME_BUCKETS = ['0', '1-30', '31-100', '101-250', '251-500', '501+', 'insufficient'];
 const VOLUME_LABELS = {
-  '0': '0', '1-30': '1–30', '31-100': '31–100', '101-250': '101–250',
+  '0': '0 визитов', '1-30': '1–30', '31-100': '31–100', '101-250': '101–250',
   '251-500': '251–500', '501+': '501+', insufficient: 'Недостаточно данных',
 };
 const PRICE_BUCKETS = [
@@ -131,6 +143,11 @@ const priceSortButtons = Array.from(document.querySelectorAll('[data-price-sort]
 let priceSortColumn = 'price';
 let priceSortAscending = true;
 let multiSpecialtyExpanded = false;
+const expandedSpecialtyOutcomes = new Set();
+let sliceWindow = { start: null, end: null };
+const windowDay = new Intl.DateTimeFormat('ru-RU', {
+  day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+});
 
 function priceBucketOf(salon) {
   if (!salon.priceEligible) return null;
@@ -649,17 +666,54 @@ function aggregateSegments(salons, keyOf) {
   return Array.from(groups.values());
 }
 
-function renderSegmentTable(target, rows, labelOf, total, order) {
-  const sorted = [...rows].sort((left, right) => {
-    if (order) return order.indexOf(left.key) - order.indexOf(right.key);
-    return right.salons - left.salons
-      || salonCollator.compare(String(left.key), String(right.key));
+function mixLabelOf(table, row) {
+  if (table === 'tariff') return tariffLabel(row.key === 'unknown' ? null : row.key);
+  if (table === 'staff') return staffBucketLabels.get(row.key) ?? row.key;
+  return String(row.key);
+}
+
+function mixLabelRank(table, row) {
+  if (table === 'staff') {
+    const index = staffBucketOrder.indexOf(row.key);
+    return index === -1 ? staffBucketOrder.length : index;
+  }
+  if (table === 'tariff' && (row.key === 'unknown' || row.key == null)) return Number.POSITIVE_INFINITY;
+  return mixLabelOf(table, row);
+}
+
+function sortMixRows(table, rows, total) {
+  const { column, ascending } = mixSortState[table];
+  const direction = ascending ? 1 : -1;
+  return [...rows].sort((left, right) => {
+    let cmp = 0;
+    if (column === 'label') {
+      const leftRank = mixLabelRank(table, left);
+      const rightRank = mixLabelRank(table, right);
+      cmp = typeof leftRank === 'number' && typeof rightRank === 'number'
+        ? leftRank - rightRank
+        : salonCollator.compare(String(leftRank), String(rightRank));
+    } else if (column === 'salons' || column === 'share') {
+      cmp = left.salons - right.salons;
+    } else if (column === 'revenue') {
+      cmp = left.revenue - right.revenue;
+    }
+    if (cmp === 0) {
+      cmp = salonCollator.compare(mixLabelOf(table, left), mixLabelOf(table, right));
+    }
+    return cmp * direction;
   });
-  const items = sorted.map(row => {
+}
+
+function renderSegmentTable(table, rows, total) {
+  const target = mixTargets[table];
+  const buttons = mixSortButtons.filter(button => button.dataset.mixTable === table);
+  const active = buttons.find(button => button.dataset.mixSort === mixSortState[table].column);
+  DashboardRuntime.setTableSort(buttons, active, mixSortState[table].ascending);
+  const items = sortMixRows(table, rows, total).map(row => {
     const item = document.createElement('tr');
     const name = document.createElement('th');
     name.scope = 'row';
-    name.textContent = labelOf(row);
+    name.textContent = mixLabelOf(table, row);
     const count = document.createElement('td');
     count.textContent = integer.format(row.salons);
     const share = document.createElement('td');
@@ -691,26 +745,30 @@ function citySegments(salons) {
 function renderMix(salons, total) {
   document.getElementById('mix-grid').hidden = total === 0;
   document.getElementById('mix-empty').hidden = total > 0;
-  renderSegmentTable(
-    tariffRows,
-    aggregateSegments(salons, salon => salon.tariff ?? 'unknown'),
-    row => tariffLabel(row.key === 'unknown' ? null : row.key),
+  mixSnapshot = {
     total,
-  );
-  renderSegmentTable(
-    crmRows,
-    aggregateSegments(salons, salon => salon.crm ?? 'unknown'),
-    row => row.key,
-    total,
-  );
-  renderSegmentTable(
-    staffRows,
-    aggregateSegments(salons, salon => staffBucket(salon.employees)),
-    row => staffBucketLabels.get(row.key) ?? row.key,
-    total,
-    staffBucketOrder,
-  );
-  renderSegmentTable(cityRows, citySegments(salons), row => row.key, total);
+    tariff: aggregateSegments(salons, salon => salon.tariff ?? 'unknown'),
+    crm: aggregateSegments(salons, salon => salon.crm ?? 'unknown'),
+    staff: aggregateSegments(salons, salon => staffBucket(salon.employees)),
+    city: citySegments(salons),
+  };
+  for (const table of Object.keys(mixTargets)) {
+    renderSegmentTable(table, mixSnapshot[table], total);
+  }
+}
+
+function handleMixSort(event) {
+  const button = event.currentTarget;
+  const table = button.dataset.mixTable;
+  const column = button.dataset.mixSort;
+  const state = mixSortState[table];
+  if (!state || !column) return;
+  if (state.column === column) state.ascending = !state.ascending;
+  else {
+    state.column = column;
+    state.ascending = column === 'label';
+  }
+  renderSegmentTable(table, mixSnapshot[table] ?? [], mixSnapshot.total);
 }
 
 function renderTopTable(target, salons, primary, secondary) {
@@ -1029,68 +1087,163 @@ function renderSpecialtyShare(salons) {
   body.replaceChildren(...items);
 }
 
+function formatWindowDay(value) {
+  if (!value) return '—';
+  return windowDay
+    .format(new Date(`${String(value).slice(0, 10)}T12:00:00Z`))
+    .replace(/\s*г\.$/, '');
+}
+
+function updateSpecialtyOutcomeWindow() {
+  const el = document.getElementById('specialty-outcome-window');
+  if (!el) return;
+  const from = formatWindowDay(sliceWindow.start);
+  const to = formatWindowDay(sliceWindow.end);
+  el.textContent = `Записи и визиты — за 28 завершённых календарных дней по МСК: ${from} – ${to}.`;
+}
+
+function formatVisitShare(withVisit, total) {
+  if (!total) return '—';
+  const share = Math.round(100 * withVisit / total);
+  return `${integer.format(withVisit)} из ${integer.format(total)} (${integer.format(share)} %)`;
+}
+
 function renderSpecialtyOutcome(salons) {
-  const chartRoot = document.getElementById('specialty-outcome-chart');
-  const legend = document.getElementById('specialty-outcome-legend');
+  const body = document.getElementById('specialty-outcome-rows');
   const empty = document.getElementById('specialty-outcome-empty');
-  legend.replaceChildren(...OUTCOMES.map(outcome => {
-    const item = document.createElement('li');
-    const swatch = document.createElement('span');
-    swatch.className = 'stack-seg';
-    swatch.dataset.outcome = outcome;
-    item.append(swatch, document.createTextNode(OUTCOME_LABELS[outcome]));
-    return item;
-  }));
+  updateSpecialtyOutcomeWindow();
   if (!salons.length) {
-    chartRoot.replaceChildren();
+    body.replaceChildren();
     empty.hidden = false;
     return;
   }
   empty.hidden = true;
-  const rows = specialtyGroups(salons);
-  chartRoot.replaceChildren(...rows.map(row => {
+  const items = [];
+  for (const row of specialtyGroups(salons)) {
     const total = row.salons.length;
     const counts = Object.fromEntries(OUTCOMES.map(outcome => [
       outcome,
       row.salons.filter(s => s.outcome === outcome).length,
     ]));
-    const medRevenue = medianOf(row.salons.map(revenueOf));
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'stack-row-button';
-    button.setAttribute('aria-label', `${SPECIALTY_LABELS[row.id]} · ${integer.format(total)} салонов`);
-    const tip = OUTCOMES.map(outcome => {
-      const count = counts[outcome];
-      const share = total ? percent.format(100 * count / total) : '0';
-      return `${OUTCOME_LABELS[outcome]}: ${integer.format(count)} (${share} %)`;
-    }).join('\n');
-    button.title = tip;
-    const label = document.createElement('span');
-    label.className = 'stack-label';
-    label.textContent = SPECIALTY_LABELS[row.id];
+    const withVisit = counts.has_visit;
+    const expanded = expandedSpecialtyOutcomes.has(row.id);
+    const tr = document.createElement('tr');
+    tr.dataset.specialtyId = row.id;
+    tr.dataset.expanded = String(expanded);
+
+    const name = document.createElement('th');
+    name.scope = 'row';
+    name.textContent = SPECIALTY_LABELS[row.id];
+
+    const count = document.createElement('td');
+    count.className = 'num-cell';
+    count.textContent = integer.format(total);
+
+    const visit = document.createElement('td');
+    visit.className = 'num-cell';
+    visit.textContent = formatVisitShare(withVisit, total);
+
+    const breakdown = document.createElement('td');
+    const expand = document.createElement('button');
+    expand.type = 'button';
+    expand.className = 'specialty-outcome-expand';
+    expand.setAttribute('aria-expanded', String(expanded));
+    expand.setAttribute(
+      'aria-label',
+      `${expanded ? 'Скрыть' : 'Показать'} разбивку исходов: ${SPECIALTY_LABELS[row.id]}`,
+    );
+    const caret = document.createElement('span');
+    caret.className = 'specialty-caret';
+    caret.setAttribute('aria-hidden', 'true');
+    caret.textContent = expanded ? '▾' : '▸';
     const track = document.createElement('span');
-    track.className = 'stack-track';
+    track.className = 'outcome-mini-track';
+    track.setAttribute('aria-hidden', 'true');
     for (const outcome of OUTCOMES) {
-      const count = counts[outcome];
-      if (!count) continue;
+      const n = counts[outcome];
+      if (!n) continue;
       const seg = document.createElement('span');
-      seg.className = 'stack-seg';
+      seg.className = 'outcome-mini-seg';
       seg.dataset.outcome = outcome;
-      seg.style.flex = String(count);
-      seg.title = `${OUTCOME_LABELS[outcome]}: ${integer.format(count)} (${percent.format(100 * count / total)} %)`;
+      seg.style.flex = String(n);
       track.append(seg);
     }
-    const meta = document.createElement('span');
-    meta.className = 'stack-meta';
-    meta.textContent = `${integer.format(total)} · ${formatMoney(medRevenue)}`;
-    button.append(label, track, meta);
-    button.addEventListener('click', () => {
-      setListFilter({ specialty: row.id }, `Направление: ${SPECIALTY_LABELS[row.id]}`);
+    expand.append(caret, track);
+    expand.addEventListener('click', event => {
+      event.stopPropagation();
+      const restoreFocus = document.activeElement === expand;
+      if (expanded) expandedSpecialtyOutcomes.delete(row.id);
+      else expandedSpecialtyOutcomes.add(row.id);
+      renderSpecialtyOutcome(salons);
+      if (restoreFocus) {
+        const next = body.querySelector(
+          `tr[data-specialty-id="${row.id}"] .specialty-outcome-expand`,
+        );
+        next?.focus({ preventScroll: true });
+      }
     });
-    const wrap = document.createElement('div');
-    wrap.className = 'stack-row';
-    wrap.append(button);
-    return wrap;
+    breakdown.append(expand);
+    tr.append(name, count, visit, breakdown);
+    setSalonRowAction(tr, () => {
+      setListFilter({ specialty: row.id }, `Направление: ${SPECIALTY_LABELS[row.id]}`);
+    }, { selected: listFilter?.specialty === row.id && !listFilter?.specialtyMix });
+    items.push(tr);
+
+    if (expanded) {
+      for (const outcome of OUTCOMES) {
+        const n = counts[outcome];
+        const child = document.createElement('tr');
+        child.className = 'specialty-outcome-child';
+        const childName = document.createElement('th');
+        childName.scope = 'row';
+        const swatch = document.createElement('span');
+        swatch.className = 'specialty-outcome-swatch outcome-mini-seg';
+        swatch.dataset.outcome = outcome;
+        swatch.setAttribute('aria-hidden', 'true');
+        childName.append(swatch, document.createTextNode(DIRECTION_OUTCOME_LABELS[outcome]));
+        const childCount = document.createElement('td');
+        childCount.className = 'num-cell';
+        childCount.textContent = integer.format(n);
+        const childShare = document.createElement('td');
+        childShare.className = 'num-cell';
+        childShare.colSpan = 2;
+        childShare.textContent = total
+          ? `${integer.format(Math.round(100 * n / total))} % от направления`
+          : '—';
+        child.append(childName, childCount, childShare);
+        items.push(child);
+      }
+    }
+  }
+  body.replaceChildren(...items);
+}
+
+function renderSpecialtyMedian(salons) {
+  const body = document.getElementById('specialty-median-rows');
+  const empty = document.getElementById('specialty-median-empty');
+  if (!body) return;
+  if (!salons.length) {
+    body.replaceChildren();
+    if (empty) empty.hidden = false;
+    return;
+  }
+  if (empty) empty.hidden = true;
+  const rows = specialtyGroups(salons)
+    .map(row => ({
+      id: row.id,
+      count: row.salons.length,
+      median: medianOf(row.salons.map(revenueOf)),
+    }))
+    .sort((left, right) => (right.median ?? -1) - (left.median ?? -1)
+      || right.count - left.count
+      || salonCollator.compare(SPECIALTY_LABELS[left.id], SPECIALTY_LABELS[right.id]));
+  body.replaceChildren(...rows.map(row => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <th scope="row">${SPECIALTY_LABELS[row.id]}</th>
+      <td class="num-cell">${integer.format(row.count)}</td>
+      <td class="num-cell">${formatMoney(row.median)}</td>`;
+    return tr;
   }));
 }
 
@@ -1153,36 +1306,70 @@ function renderTenureTable(salons) {
   }));
 }
 
-function renderVolumeBars(salons) {
-  const root = document.getElementById('volume-bars');
-  const maxCount = Math.max(1, ...VOLUME_BUCKETS.map(bucket => salons.filter(s => s.volumeBucket === bucket).length));
-  root.replaceChildren(...VOLUME_BUCKETS.map(bucket => {
+function updateVolumeWindow() {
+  const el = document.getElementById('volume-window');
+  if (!el) return;
+  const from = formatWindowDay(sliceWindow.start);
+  const to = formatWindowDay(sliceWindow.end);
+  el.textContent = `Окно снимка: ${from} – ${to}. Группы — по числу всех состоявшихся визитов в журнале салона за 28 завершённых календарных дней по МСК. Учитываются визиты из всех источников.`;
+}
+
+function renderVolumeTable(salons) {
+  const body = document.getElementById('volume-rows');
+  const empty = document.getElementById('volume-empty');
+  const table = document.getElementById('volume-table');
+  updateVolumeWindow();
+  const total = salons.length;
+  if (!total) {
+    body.replaceChildren();
+    empty.hidden = false;
+    if (table) table.hidden = true;
+    return;
+  }
+  empty.hidden = true;
+  if (table) table.hidden = false;
+  body.replaceChildren(...VOLUME_BUCKETS.map(bucket => {
     const group = salons.filter(s => s.volumeBucket === bucket);
-    const mastersMed = medianOf(group.map(s => s.mastersWithVisits28));
-    const wrap = document.createElement('div');
-    wrap.className = 'volume-row';
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'volume-row-button';
-    button.setAttribute('aria-label', `${VOLUME_LABELS[bucket]} · ${integer.format(group.length)} салонов`);
-    const label = document.createElement('span');
-    label.className = 'stack-label';
-    label.textContent = VOLUME_LABELS[bucket];
+    const count = group.length;
+    const share = total ? count / total : 0;
+    const mastersMed = bucket === 'insufficient'
+      ? null
+      : medianOf(group.map(s => s.mastersWithVisits28));
+    const tr = document.createElement('tr');
+    const name = document.createElement('th');
+    name.scope = 'row';
+    name.textContent = VOLUME_LABELS[bucket];
+    const countCell = document.createElement('td');
+    countCell.textContent = integer.format(count);
+    const shareCell = document.createElement('td');
+    const shareWrap = document.createElement('div');
+    shareWrap.className = 'volume-share-cell';
+    const shareText = document.createElement('span');
+    shareText.textContent = total ? `${percent.format(100 * share)} %` : '—';
     const track = document.createElement('span');
-    track.className = 'volume-track';
+    track.className = 'volume-share-track';
+    track.setAttribute('aria-hidden', 'true');
     const fill = document.createElement('span');
-    fill.className = 'volume-fill';
-    fill.style.width = `${100 * group.length / maxCount}%`;
+    fill.className = bucket === 'insufficient' ? 'volume-share-fill is-muted' : 'volume-share-fill';
+    fill.style.width = `${100 * share}%`;
     track.append(fill);
-    const meta = document.createElement('span');
-    meta.className = 'volume-meta';
-    meta.textContent = `${integer.format(group.length)} · мастера ${mastersMed == null ? '—' : integer.format(Math.round(mastersMed))}`;
-    button.append(label, track, meta);
-    button.addEventListener('click', () => {
-      setListFilter({ volumeBucket: bucket }, `Объём: ${VOLUME_LABELS[bucket]}`);
-    });
-    wrap.append(button);
-    return wrap;
+    shareWrap.append(shareText, track);
+    shareCell.append(shareWrap);
+    const mastersCell = document.createElement('td');
+    if (bucket === 'insufficient') {
+      mastersCell.textContent = '—';
+      mastersCell.title = 'Окно наблюдения или покрытие данными неполные';
+    } else {
+      mastersCell.textContent = mastersMed == null ? '—' : decimal.format(mastersMed);
+    }
+    tr.append(name, countCell, shareCell, mastersCell);
+    if (count > 0) {
+      setSalonRowAction(tr, () => setListFilter(
+        { volumeBucket: bucket },
+        `Визитов на салон: ${VOLUME_LABELS[bucket]}`,
+      ), { selected: listFilter?.volumeBucket === bucket });
+    }
+    return tr;
   }));
 }
 
@@ -1259,8 +1446,9 @@ function renderSlices() {
   renderSpecialtyOutcome(salons);
   renderOutcomeTable(salons);
   renderTenureTable(salons);
-  renderVolumeBars(salons);
+  renderVolumeTable(salons);
   renderPriceTable(salons);
+  renderSpecialtyMedian(salons);
 }
 
 function renderSalons() {
@@ -1363,85 +1551,8 @@ function renderMoneyViews() {
   renderSalons();
 }
 
-function monthlyCountAt(row, column) {
-  return Number(row.cells[column].querySelector('.metric > span').textContent.replace(/\s/g, ''));
-}
-
-function monthlySortValue(row) {
-  if (monthlySortColumn === 0) return row.dataset.month;
-  if (monthlySortColumn === 4) {
-    const trial = monthlyCountAt(row, 2);
-    return trial ? monthlyCountAt(row, 3) / trial : null;
-  }
-  return monthlyCountAt(row, monthlySortColumn);
-}
-
-function sortMonthlyRows() {
-  const rows = Array.from(monthlyRows.rows, row => ({ row, value: monthlySortValue(row) }));
-  rows.sort((a, b) => {
-    if (a.value === b.value) return a.row.dataset.month.localeCompare(b.row.dataset.month);
-    if (a.value === null) return 1;
-    if (b.value === null) return -1;
-    return (a.value < b.value ? -1 : 1) * (monthlyAscending ? 1 : -1);
-  });
-  monthlyRows.replaceChildren(...rows.map(({ row }) => row));
-  DashboardRuntime.setTableSort(monthlySortButtons, monthlySortButtons[monthlySortColumn], monthlyAscending);
-}
-
-function renderMonthlyRow(row, previous, firstShown) {
-  const element = monthlyTemplate.cloneNode(true);
-  element.dataset.month = row.month;
-  const pending = row.trial < row.connected;
-  element.classList.toggle('pending', pending);
-  const label = monthNames.format(new Date(`${row.month}-01T00:00:00Z`));
-  const year = firstShown || row.month.endsWith('-01') ? ` ${row.month.slice(0, 4)}` : '';
-  element.cells[0].textContent = label[0].toUpperCase() + label.slice(1) + year;
-
-  for (const [column, key] of monthlyMetricColumns) {
-    const [value, delta] = element.cells[column].querySelector('.metric').children;
-    const cohortMetric = key === 'trial' || key === 'active';
-    const change = cohortMetric && (!row.trial || !previous.trial) ? null : row[key] - previous[key];
-    value.textContent = integer.format(row[key]);
-    delta.textContent = change === null ? '—' : signed.format(change).replace('-', '−');
-    delta.classList.toggle('increase', change > 0);
-    delta.classList.toggle('decrease', change < 0);
-  }
-
-  const conversion = element.cells[4];
-  if (row.trial) {
-    conversion.textContent = `${percent.format(100 * row.active / row.trial)}%`;
-    if (pending) {
-      const annotation = document.createElement('span');
-      annotation.className = 'conversion-value';
-      const marker = document.createElement('sup');
-      marker.textContent = '*';
-      annotation.append(conversion.textContent, marker);
-      conversion.replaceChildren(annotation);
-    }
-  } else {
-    conversion.textContent = '—';
-    conversion.setAttribute('aria-label', 'Пока нет данных');
-  }
-  return element;
-}
-
-function renderMonthlyTable(before, rows) {
-  let total = before ?? 0;
-  const months = (rows ?? []).map(row => {
-    total += row.connected;
-    return { ...row, total };
-  });
-  if (months.length < 2) {
-    monthlyRows.replaceChildren();
-    return;
-  }
-  const nextRows = months.slice(1).map((row, index) => renderMonthlyRow(row, months[index], index === 0));
-  monthlyRows.replaceChildren(...nextRows);
-  sortMonthlyRows();
-}
-
 function displayReport(data) {
-  const { snapshot, summary, active, before, rows } = data;
+  const { snapshot, summary, active } = data;
   const date = new Date(snapshot);
   const time = document.getElementById('snapshot');
   time.dateTime = date.toISOString();
@@ -1450,13 +1561,16 @@ function displayReport(data) {
   document.getElementById('success-bookings').textContent = integer.format(active.successBookings ?? 0);
   report.hidden = false;
   statusData = active;
+  sliceWindow = {
+    start: active.windowStart ?? null,
+    end: active.windowEnd ?? null,
+  };
   renderStatus();
   journalDays = active.journalDays ?? [];
   renderFlows();
   renderPathOutcomes(active.outcomes);
   salonSnapshot = { salons: active.salons ?? [], date };
   renderMoneyViews();
-  renderMonthlyTable(before, rows);
 }
 
 async function refreshReport(useCache = false) {
@@ -1481,14 +1595,7 @@ salonPrev.addEventListener('click', () => { salonPage -= 1; renderSalons(); });
 salonNext.addEventListener('click', () => { salonPage += 1; renderSalons(); });
 for (const button of salonSortButtons) button.addEventListener('click', handleSalonSort);
 for (const button of pathOutcomeSortButtons) button.addEventListener('click', handlePathOutcomeSort);
-for (const button of monthlySortButtons) {
-  button.addEventListener('click', () => {
-    const index = Number(button.dataset.monthlySort);
-    monthlyAscending = index === monthlySortColumn ? !monthlyAscending : index === 0;
-    monthlySortColumn = index;
-    sortMonthlyRows();
-  });
-}
+for (const button of mixSortButtons) button.addEventListener('click', handleMixSort);
 document.getElementById('list-filter-clear').addEventListener('click', clearListFilter);
 document.getElementById('slice-price-specialty').addEventListener('change', event => {
   slicePriceSpecialty = event.target.value;

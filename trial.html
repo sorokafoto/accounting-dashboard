@@ -223,8 +223,14 @@
           <div class="mix-block">
             <h3 id="aging-title">Давность</h3>
             <div class="table-scroll">
-              <table class="data-table data-table--metrics" aria-labelledby="aging-title">
-                <thead><tr><th scope="col">Срок</th><th scope="col">Салонов</th><th scope="col">Доля салонов</th></tr></thead>
+              <table class="data-table data-table--metrics" id="aging-table" aria-labelledby="aging-title">
+                <thead>
+                  <tr>
+                    <th scope="col" aria-sort="ascending"><button class="sort-button" type="button" data-mix-table="aging" data-mix-sort="label">Срок<span class="sort-icon" aria-hidden="true">↑</span></button></th>
+                    <th scope="col"><button class="sort-button" type="button" data-mix-table="aging" data-mix-sort="salons">Салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                    <th scope="col"><button class="sort-button" type="button" data-mix-table="aging" data-mix-sort="share">Доля салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  </tr>
+                </thead>
                 <tbody id="aging-rows"></tbody>
               </table>
             </div>
@@ -232,8 +238,14 @@
           <div class="mix-block">
             <h3 id="origins-title">Откуда вошли</h3>
             <div class="table-scroll">
-              <table class="data-table data-table--metrics" aria-labelledby="origins-title">
-                <thead><tr><th scope="col">Предыдущий статус</th><th scope="col">Салонов</th><th scope="col">Доля салонов</th></tr></thead>
+              <table class="data-table data-table--metrics" id="origins-table" aria-labelledby="origins-title">
+                <thead>
+                  <tr>
+                    <th scope="col"><button class="sort-button" type="button" data-mix-table="origins" data-mix-sort="label">Предыдущий статус<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                    <th scope="col" aria-sort="descending"><button class="sort-button" type="button" data-mix-table="origins" data-mix-sort="salons">Салонов<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                    <th scope="col"><button class="sort-button" type="button" data-mix-table="origins" data-mix-sort="share">Доля салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  </tr>
+                </thead>
                 <tbody id="origin-rows"></tbody>
               </table>
             </div>
@@ -241,8 +253,14 @@
           <div class="mix-block">
             <h3 id="exits-title">Куда ушли</h3>
             <div class="table-scroll">
-              <table class="data-table data-table--metrics" aria-labelledby="exits-title">
-                <thead><tr><th scope="col">Следующий статус</th><th scope="col">Переходов</th><th scope="col">Доля переходов</th></tr></thead>
+              <table class="data-table data-table--metrics" id="exits-table" aria-labelledby="exits-title">
+                <thead>
+                  <tr>
+                    <th scope="col"><button class="sort-button" type="button" data-mix-table="exits" data-mix-sort="label">Следующий статус<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                    <th scope="col" aria-sort="descending"><button class="sort-button" type="button" data-mix-table="exits" data-mix-sort="salons">Переходов<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                    <th scope="col"><button class="sort-button" type="button" data-mix-table="exits" data-mix-sort="share">Доля переходов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  </tr>
+                </thead>
                 <tbody id="exit-rows"></tbody>
               </table>
             </div>

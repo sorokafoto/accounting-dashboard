@@ -15,6 +15,14 @@ const tooltip = document.getElementById('chart-tooltip');
 const agingRows = document.getElementById('aging-rows');
 const originRows = document.getElementById('origin-rows');
 const exitRows = document.getElementById('exit-rows');
+const mixSortButtons = Array.from(document.querySelectorAll('[data-mix-sort]'));
+const mixTargets = { aging: agingRows, origins: originRows, exits: exitRows };
+const mixSortState = {
+  aging: { column: 'label', ascending: true },
+  origins: { column: 'salons', ascending: false },
+  exits: { column: 'salons', ascending: false },
+};
+let mixSnapshot = { aging: { rows: [], total: 0 }, origins: { rows: [], total: 0 }, exits: { rows: [], total: 0, withTotal: true } };
 const outcomeRows = document.getElementById('outcome-rows');
 const outcomeSortButtons = Array.from(document.querySelectorAll('[data-outcome-sort]'));
 const salonRows = document.getElementById('salon-rows');
@@ -703,12 +711,47 @@ function renderC1(trial) {
   document.getElementById('c1-month-table').hidden = months.length === 0;
 }
 
-function renderShareTable(target, rows, labelOf, total, { withTotal = false } = {}) {
-  const items = rows.map(row => {
+function mixLabelRank(table, row) {
+  if (table === 'aging') {
+    const keys = [...agingLabels.keys()];
+    const index = keys.indexOf(row.key);
+    return index === -1 ? keys.length : index;
+  }
+  return row.label;
+}
+
+function sortMixRows(table, rows) {
+  const { column, ascending } = mixSortState[table];
+  const direction = ascending ? 1 : -1;
+  return [...rows].sort((left, right) => {
+    let cmp = 0;
+    if (column === 'label') {
+      const leftRank = mixLabelRank(table, left);
+      const rightRank = mixLabelRank(table, right);
+      cmp = typeof leftRank === 'number' && typeof rightRank === 'number'
+        ? leftRank - rightRank
+        : salonCollator.compare(String(leftRank), String(rightRank));
+    } else {
+      cmp = left.salons - right.salons;
+    }
+    if (cmp === 0) cmp = salonCollator.compare(left.label, right.label);
+    return cmp * direction;
+  });
+}
+
+function renderShareTable(table) {
+  const snapshot = mixSnapshot[table];
+  const target = mixTargets[table];
+  const total = snapshot.total;
+  const withTotal = Boolean(snapshot.withTotal);
+  const buttons = mixSortButtons.filter(button => button.dataset.mixTable === table);
+  const active = buttons.find(button => button.dataset.mixSort === mixSortState[table].column);
+  DashboardRuntime.setTableSort(buttons, active, mixSortState[table].ascending);
+  const items = sortMixRows(table, snapshot.rows ?? []).map(row => {
     const item = document.createElement('tr');
     const name = document.createElement('th');
     name.scope = 'row';
-    name.textContent = labelOf(row);
+    name.textContent = row.label;
     const count = document.createElement('td');
     count.textContent = integer.format(row.salons);
     const share = document.createElement('td');
@@ -735,17 +778,44 @@ function renderShareTable(target, rows, labelOf, total, { withTotal = false } = 
 function renderMix(trial, total) {
   document.getElementById('mix-grid').hidden = total === 0;
   document.getElementById('mix-empty').hidden = total > 0;
-  renderShareTable(agingRows, trial.aging ?? [], row => agingLabel(row.bucket), total);
-  renderShareTable(originRows, trial.origins ?? [], row => originLabel(row.origin), total);
   const exitBreakdown = aggregateBreakdown(journalDays.flatMap(day => day.exitedTo || []));
   const exitCount = exitBreakdown.reduce((sum, row) => sum + row.count, 0);
-  renderShareTable(
-    exitRows,
-    exitBreakdown.map(row => ({ ...row, salons: row.count })),
-    row => originLabel(row.status),
-    exitCount,
-    { withTotal: true },
-  );
+  mixSnapshot = {
+    aging: {
+      total,
+      rows: (trial.aging ?? []).map(row => ({
+        key: row.bucket, label: agingLabel(row.bucket), salons: row.salons,
+      })),
+    },
+    origins: {
+      total,
+      rows: (trial.origins ?? []).map(row => ({
+        key: row.origin, label: originLabel(row.origin), salons: row.salons,
+      })),
+    },
+    exits: {
+      total: exitCount,
+      withTotal: true,
+      rows: exitBreakdown.map(row => ({
+        key: row.status, label: originLabel(row.status), salons: row.count,
+      })),
+    },
+  };
+  for (const table of Object.keys(mixTargets)) renderShareTable(table);
+}
+
+function handleMixSort(event) {
+  const button = event.currentTarget;
+  const table = button.dataset.mixTable;
+  const column = button.dataset.mixSort;
+  const state = mixSortState[table];
+  if (!state || !column) return;
+  if (state.column === column) state.ascending = !state.ascending;
+  else {
+    state.column = column;
+    state.ascending = column === 'label';
+  }
+  renderShareTable(table);
 }
 
 function appendSalonDetail(cell, value) {
@@ -913,6 +983,7 @@ salonNext.addEventListener('click', () => {
 });
 for (const button of salonSortButtons) button.addEventListener('click', handleSalonSort);
 for (const button of outcomeSortButtons) button.addEventListener('click', handleOutcomeSort);
+for (const button of mixSortButtons) button.addEventListener('click', handleMixSort);
 new ResizeObserver(drawChart).observe(chartFrame);
 chart.addEventListener('scroll', hideTooltip);
 refreshReport(true);

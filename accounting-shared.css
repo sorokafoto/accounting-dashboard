@@ -202,35 +202,7 @@ button.row-action:disabled { color: var(--muted); cursor: default; text-decorati
   --table-row-hover: color-mix(in srgb, var(--pending), var(--accent) 7%);
 }
 
-#monthly-table { min-width: 55rem; table-layout: fixed; }
-#monthly-table .month-column { width: 17%; }
-#monthly-table .total-column { width: 16%; }
-#monthly-table .conversion-column { width: 9%; }
-#monthly-table .payment-column { width: 15%; }
-.metric {
-  display: grid;
-  grid-template-columns: minmax(max-content, 1fr) 2.25em;
-  column-gap: 0.375em;
-  align-items: baseline;
-}
-.delta { color: var(--delta-neutral, #646b66); font-size: 0.875em; font-weight: 400; }
-.delta.increase { color: var(--increase); }
-.delta.decrease { color: var(--decrease); }
-.conversion-value { position: relative; }
-.conversion-value sup {
-  position: absolute;
-  inset-inline-start: calc(100% + 0.12em);
-  inset-block-start: 0;
-  font-size: 0.6875em;
-}
 .data-table tbody tr.pending { background: var(--pending); }
-.monthly-notes {
-  margin: 0.75rem 0 0;
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
-.monthly-notes p { margin: 0.35rem 0 0; }
-.monthly-notes p:first-child { margin-top: 0; }
 .data-table :is(tbody, tfoot) tr:hover > :is(th, td) {
   background-color: var(--table-row-hover, var(--pending));
 }

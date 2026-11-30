@@ -22,6 +22,14 @@ const winbackDetail = document.getElementById('winback-detail');
 const agingRows = document.getElementById('aging-rows');
 const crmRows = document.getElementById('crm-rows');
 const originRows = document.getElementById('origin-rows');
+const mixSortButtons = Array.from(document.querySelectorAll('[data-mix-sort]'));
+const mixTargets = { aging: agingRows, crm: crmRows, origins: originRows };
+const mixSortState = {
+  aging: { column: 'label', ascending: true },
+  crm: { column: 'salons', ascending: false },
+  origins: { column: 'salons', ascending: false },
+};
+let mixSnapshot = { total: 0, aging: [], crm: [], origins: [] };
 const salonRows = document.getElementById('salon-rows');
 const downloadSalons = document.getElementById('download-salons');
 const salonSortButtons = Array.from(document.querySelectorAll('[data-salon-sort]'));
@@ -791,12 +799,44 @@ function handleOutcomeSort(event) {
   renderOutcomes();
 }
 
-function renderShareTable(target, rows, labelOf, total) {
-  const items = rows.map(row => {
+function mixLabelRank(table, row) {
+  if (table === 'aging') {
+    const keys = [...agingLabels.keys()];
+    const index = keys.indexOf(row.key);
+    return index === -1 ? keys.length : index;
+  }
+  return row.label;
+}
+
+function sortMixRows(table, rows) {
+  const { column, ascending } = mixSortState[table];
+  const direction = ascending ? 1 : -1;
+  return [...rows].sort((left, right) => {
+    let cmp = 0;
+    if (column === 'label') {
+      const leftRank = mixLabelRank(table, left);
+      const rightRank = mixLabelRank(table, right);
+      cmp = typeof leftRank === 'number' && typeof rightRank === 'number'
+        ? leftRank - rightRank
+        : salonCollator.compare(String(leftRank), String(rightRank));
+    } else {
+      cmp = left.salons - right.salons;
+    }
+    if (cmp === 0) cmp = salonCollator.compare(left.label, right.label);
+    return cmp * direction;
+  });
+}
+
+function renderShareTable(table, rows, total) {
+  const target = mixTargets[table];
+  const buttons = mixSortButtons.filter(button => button.dataset.mixTable === table);
+  const active = buttons.find(button => button.dataset.mixSort === mixSortState[table].column);
+  DashboardRuntime.setTableSort(buttons, active, mixSortState[table].ascending);
+  const items = sortMixRows(table, rows).map(row => {
     const item = document.createElement('tr');
     const name = document.createElement('th');
     name.scope = 'row';
-    name.textContent = labelOf(row);
+    name.textContent = row.label;
     const count = document.createElement('td');
     count.textContent = integer.format(row.salons);
     const share = document.createElement('td');
@@ -810,9 +850,35 @@ function renderShareTable(target, rows, labelOf, total) {
 function renderMix(disabled, total) {
   document.getElementById('mix-grid').hidden = total === 0;
   document.getElementById('mix-empty').hidden = total > 0;
-  renderShareTable(agingRows, disabled.aging ?? [], row => agingLabel(row.bucket), total);
-  renderShareTable(crmRows, disabled.crm ?? [], row => row.crm, total);
-  renderShareTable(originRows, disabled.origins ?? [], row => originLabel(row.origin), total);
+  mixSnapshot = {
+    total,
+    aging: (disabled.aging ?? []).map(row => ({
+      key: row.bucket, label: agingLabel(row.bucket), salons: row.salons,
+    })),
+    crm: (disabled.crm ?? []).map(row => ({
+      key: row.crm, label: row.crm, salons: row.salons,
+    })),
+    origins: (disabled.origins ?? []).map(row => ({
+      key: row.origin, label: originLabel(row.origin), salons: row.salons,
+    })),
+  };
+  for (const table of Object.keys(mixTargets)) {
+    renderShareTable(table, mixSnapshot[table], total);
+  }
+}
+
+function handleMixSort(event) {
+  const button = event.currentTarget;
+  const table = button.dataset.mixTable;
+  const column = button.dataset.mixSort;
+  const state = mixSortState[table];
+  if (!state || !column) return;
+  if (state.column === column) state.ascending = !state.ascending;
+  else {
+    state.column = column;
+    state.ascending = column === 'label';
+  }
+  renderShareTable(table, mixSnapshot[table] ?? [], mixSnapshot.total);
 }
 
 function appendSalonDetail(cell, value) {
@@ -1109,6 +1175,7 @@ salonNext.addEventListener('click', () => {
 });
 for (const button of salonSortButtons) button.addEventListener('click', handleSalonSort);
 for (const button of outcomeSortButtons) button.addEventListener('click', handleOutcomeSort);
+for (const button of mixSortButtons) button.addEventListener('click', handleMixSort);
 for (const el of salonFilters) {
   el.addEventListener('change', () => {
     salonPage = 1;
