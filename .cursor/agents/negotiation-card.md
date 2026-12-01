@@ -1,1 +1,0 @@
-/Users/konstantin/.cursor/agents/negotiation-card.md

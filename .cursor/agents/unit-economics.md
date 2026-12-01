@@ -1,1 +1,0 @@
-/Users/konstantin/.cursor/agents/unit-economics.md
