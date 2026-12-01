@@ -397,8 +397,12 @@
           <div class="mix-block">
             <h3 id="top-revenue-title">Топ-10 по выручке Алики</h3>
             <div class="table-scroll">
-              <table class="data-table data-table--metrics" aria-labelledby="top-revenue-title">
-                <thead><tr><th scope="col">Салон</th><th scope="col">Выручка 28д</th><th scope="col">Оплат</th></tr></thead>
+              <table class="data-table data-table--metrics" id="top-revenue-table" aria-labelledby="top-revenue-title">
+                <thead><tr>
+                  <th scope="col"><button class="sort-button" type="button" data-top-table="revenue" data-top-sort="name">Салон<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  <th scope="col" class="num-cell" aria-sort="descending"><button class="sort-button" type="button" data-top-table="revenue" data-top-sort="revenue">Выручка 28д<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                  <th scope="col" class="num-cell"><button class="sort-button" type="button" data-top-table="revenue" data-top-sort="pays">Оплат<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                </tr></thead>
                 <tbody id="top-revenue-rows"></tbody>
               </table>
             </div>
@@ -406,8 +410,12 @@
           <div class="mix-block">
             <h3 id="top-pays-title">Топ-10 по числу оплат</h3>
             <div class="table-scroll">
-              <table class="data-table data-table--metrics" aria-labelledby="top-pays-title">
-                <thead><tr><th scope="col">Салон</th><th scope="col">Оплат</th><th scope="col">Выручка 28д</th></tr></thead>
+              <table class="data-table data-table--metrics" id="top-pays-table" aria-labelledby="top-pays-title">
+                <thead><tr>
+                  <th scope="col"><button class="sort-button" type="button" data-top-table="pays" data-top-sort="name">Салон<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  <th scope="col" class="num-cell" aria-sort="descending"><button class="sort-button" type="button" data-top-table="pays" data-top-sort="pays">Оплат<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                  <th scope="col" class="num-cell"><button class="sort-button" type="button" data-top-table="pays" data-top-sort="revenue">Выручка 28д<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                </tr></thead>
                 <tbody id="top-pays-rows"></tbody>
               </table>
             </div>

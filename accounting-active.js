@@ -23,6 +23,12 @@ const cityRows = document.getElementById('city-rows');
 const mixSortButtons = Array.from(document.querySelectorAll('[data-mix-sort]'));
 const topRevenueRows = document.getElementById('top-revenue-rows');
 const topPaysRows = document.getElementById('top-pays-rows');
+const topSortButtons = Array.from(document.querySelectorAll('[data-top-sort]'));
+const topSortState = {
+  revenue: { column: 'revenue', ascending: false },
+  pays: { column: 'pays', ascending: false },
+};
+let topSnapshot = { revenue: [], pays: [] };
 const salonRows = document.getElementById('salon-rows');
 const downloadSalons = document.getElementById('download-salons');
 const salonSortButtons = Array.from(document.querySelectorAll('[data-salon-sort]'));
@@ -863,8 +869,32 @@ function handleMixSort(event) {
   renderSegmentTable(table, mixSnapshot[table] ?? [], mixSnapshot.total);
 }
 
-function renderTopTable(target, salons, primary, secondary) {
-  const items = salons.map(salon => {
+function sortTopSalons(salons, table) {
+  const state = topSortState[table];
+  const direction = state.ascending ? 1 : -1;
+  return [...salons].sort((left, right) => {
+    let cmp = 0;
+    if (state.column === 'name') {
+      cmp = salonCollator.compare(salonName(left), salonName(right));
+    } else if (state.column === 'revenue') {
+      cmp = revenueOf(left) - revenueOf(right);
+    } else if (state.column === 'pays') {
+      cmp = paysOf(left) - paysOf(right);
+    }
+    if (cmp === 0) cmp = salonCollator.compare(salonName(left), salonName(right));
+    return cmp * direction;
+  });
+}
+
+function renderTopTable(target, table, primary, secondary) {
+  const buttons = topSortButtons.filter(button => button.dataset.topTable === table);
+  const state = topSortState[table];
+  DashboardRuntime.setTableSort(
+    buttons,
+    buttons.find(button => button.dataset.topSort === state.column),
+    state.ascending,
+  );
+  const items = sortTopSalons(topSnapshot[table], table).map(salon => {
     const row = document.createElement('tr');
     const name = document.createElement('th');
     name.scope = 'row';
@@ -888,22 +918,42 @@ function renderTopTable(target, salons, primary, secondary) {
 }
 
 function renderTops(salons) {
-  const byRevenue = [...salons]
-    .filter(salon => revenueOf(salon) > 0)
-    .sort((left, right) => revenueOf(right) - revenueOf(left)
-      || paysOf(right) - paysOf(left)
-      || salonCollator.compare(salonName(left), salonName(right)))
-    .slice(0, 10);
-  const byPays = [...salons]
-    .filter(salon => paysOf(salon) > 0)
-    .sort((left, right) => paysOf(right) - paysOf(left)
-      || revenueOf(right) - revenueOf(left)
-      || salonCollator.compare(salonName(left), salonName(right)))
-    .slice(0, 10);
-  document.getElementById('tops-grid').hidden = byRevenue.length === 0 && byPays.length === 0;
-  document.getElementById('tops-empty').hidden = byRevenue.length > 0 || byPays.length > 0;
-  renderTopTable(topRevenueRows, byRevenue, salon => formatMoney(revenueOf(salon)), salon => integer.format(paysOf(salon)));
-  renderTopTable(topPaysRows, byPays, salon => integer.format(paysOf(salon)), salon => formatMoney(revenueOf(salon)));
+  topSnapshot = {
+    revenue: [...salons]
+      .filter(salon => revenueOf(salon) > 0)
+      .sort((left, right) => revenueOf(right) - revenueOf(left)
+        || paysOf(right) - paysOf(left)
+        || salonCollator.compare(salonName(left), salonName(right)))
+      .slice(0, 10),
+    pays: [...salons]
+      .filter(salon => paysOf(salon) > 0)
+      .sort((left, right) => paysOf(right) - paysOf(left)
+        || revenueOf(right) - revenueOf(left)
+        || salonCollator.compare(salonName(left), salonName(right)))
+      .slice(0, 10),
+  };
+  document.getElementById('tops-grid').hidden = topSnapshot.revenue.length === 0 && topSnapshot.pays.length === 0;
+  document.getElementById('tops-empty').hidden = topSnapshot.revenue.length > 0 || topSnapshot.pays.length > 0;
+  renderTopTable(topRevenueRows, 'revenue', salon => formatMoney(revenueOf(salon)), salon => integer.format(paysOf(salon)));
+  renderTopTable(topPaysRows, 'pays', salon => integer.format(paysOf(salon)), salon => formatMoney(revenueOf(salon)));
+}
+
+function handleTopSort(event) {
+  const button = event.currentTarget;
+  const table = button.dataset.topTable;
+  const column = button.dataset.topSort;
+  const state = topSortState[table];
+  if (!state || !column) return;
+  if (state.column === column) state.ascending = !state.ascending;
+  else {
+    state.column = column;
+    state.ascending = column === 'name';
+  }
+  if (table === 'revenue') {
+    renderTopTable(topRevenueRows, 'revenue', salon => formatMoney(revenueOf(salon)), salon => integer.format(paysOf(salon)));
+  } else {
+    renderTopTable(topPaysRows, 'pays', salon => integer.format(paysOf(salon)), salon => formatMoney(revenueOf(salon)));
+  }
 }
 
 function sortedSalons(salons) {
@@ -1885,6 +1935,7 @@ salonNext.addEventListener('click', () => { salonPage += 1; renderSalons(); });
 for (const button of salonSortButtons) button.addEventListener('click', handleSalonSort);
 for (const button of pathOutcomeSortButtons) button.addEventListener('click', handlePathOutcomeSort);
 for (const button of mixSortButtons) button.addEventListener('click', handleMixSort);
+for (const button of topSortButtons) button.addEventListener('click', handleTopSort);
 document.getElementById('list-filter-clear').addEventListener('click', clearListFilter);
 document.getElementById('slice-price-specialty').addEventListener('change', event => {
   slicePriceSpecialty = event.target.value;

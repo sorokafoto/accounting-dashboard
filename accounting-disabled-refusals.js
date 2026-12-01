@@ -376,6 +376,7 @@ function sortedQuotes(items) {
     subject: item => item.subject,
     theme: item => (item.themeLabels ?? []).join(', '),
     source: item => exampleSourceLine(item),
+    text: item => item.excerpt ?? '',
   }[quoteSortColumn];
   const direction = quoteSortAscending ? 1 : -1;
   return items.map(item => ({ item, key: value(item) })).sort((left, right) => {

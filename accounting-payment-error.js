@@ -602,7 +602,6 @@ function sortedSalons(salons) {
     daysInStatus: salon => salon.daysInStatus,
     entries30d,
     debt: salon => salon.debt,
-    address: salon => salon.address ?? '',
   }[salonSortColumn];
   const direction = salonSortAscending ? 1 : -1;
   return salons.map(salon => ({ salon, key: value(salon) })).sort((left, right) => {

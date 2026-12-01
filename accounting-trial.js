@@ -913,7 +913,6 @@ function sortedSalons(salons) {
     tariff: salon => salon.tariff,
     daysInStatus: salon => salon.daysInStatus,
     createdAt: salon => salon.createdAt ?? '',
-    address: salon => salon.address ?? '',
   }[salonSortColumn];
   const direction = salonSortAscending ? 1 : -1;
   return salons.map(salon => ({ salon, key: value(salon) })).sort((left, right) => {

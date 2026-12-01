@@ -674,7 +674,6 @@ function sortedSalons(salons) {
     crm: salon => salon.crm ?? '',
     daysInStatus: salon => salon.daysInStatus,
     enteredFrom: salon => originLabel(salon.enteredFrom),
-    address: salon => salon.address ?? '',
   }[salonSortColumn];
   const direction = salonSortAscending ? 1 : -1;
   return salons.map(salon => ({ salon, key: value(salon) })).sort((left, right) => {

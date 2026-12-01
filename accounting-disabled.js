@@ -961,10 +961,8 @@ function readQueueParams() {
   orgIdFilter = resolved.ids;
   selectionUnavailable = resolved.source === 'session' && resolved.count === 0;
   orgSelectionChip.hidden = !orgIdFilter;
-  const fromInsights = params.get('selectionFrom') === 'disabled-insights';
-  const source = fromInsights ? 'Из раздела «Отключения и возврат салонов»' : 'Выборка по ссылке';
-  const label = fromInsights ? params.get('selectionLabel') : '';
-  orgSelectionLabel.textContent = label ? `${source} · ${label}` : source;
+  const label = params.get('selectionLabel');
+  orgSelectionLabel.textContent = label ? `Выборка по ссылке · ${label}` : 'Выборка по ссылке';
 
   if (params.get('reason')) {
     salonFilterNote.hidden = false;
@@ -1021,7 +1019,6 @@ function sortedSalons(salons) {
     enteredFrom: salon => originLabel(salon.enteredFrom),
     successPays: salon => salon.successPays,
     employees: salon => salon.employees,
-    address: salon => salon.address ?? '',
   }[salonSortColumn];
   const direction = salonSortAscending ? 1 : -1;
   return salons.map(salon => ({ salon, key: value(salon) })).sort((left, right) => {
