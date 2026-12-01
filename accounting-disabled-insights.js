@@ -4,6 +4,7 @@ const {
   WINBACK_LABELS,
   statusLabel,
   flowBuckets,
+  sortBreakdownRows,
   fillBreakdownRows,
   winbackBuckets,
   filterDaysByRange,
@@ -51,6 +52,19 @@ const transitionMix = document.getElementById('transition-mix');
 const transitionEmpty = document.getElementById('transition-empty');
 const enteredFromRows = document.getElementById('entered-from-rows');
 const exitedToRows = document.getElementById('exited-to-rows');
+const flowSortButtons = Array.from(document.querySelectorAll('[data-flow-sort]'));
+const flowSortState = {
+  entered: { column: 'count', ascending: false },
+  exited: { column: 'count', ascending: false },
+};
+const prevSortButtons = Array.from(document.querySelectorAll('[data-prev-sort]'));
+let prevSortColumn = 'salons';
+let prevSortAscending = false;
+let prevStatusSnapshot = null;
+const showrateSortButtons = Array.from(document.querySelectorAll('[data-showrate-sort]'));
+let showrateSortColumn = 'label';
+let showrateSortAscending = true;
+let showrateSnapshot = null;
 const winbackChart = document.getElementById('winback-chart');
 const winbackFrame = document.getElementById('winback-frame');
 const winbackCanvas = document.getElementById('winback-canvas');
@@ -305,6 +319,14 @@ function flowStatusLabel(row, flow) {
   return button.disabled ? label : button;
 }
 
+function updateFlowSortIndicators() {
+  for (const table of ['entered', 'exited']) {
+    const buttons = flowSortButtons.filter(button => button.dataset.flowTable === table);
+    const active = buttons.find(button => button.dataset.flowSort === flowSortState[table].column);
+    DashboardRuntime.setTableSort(buttons, active, flowSortState[table].ascending);
+  }
+}
+
 function renderTransitionBreakdown(flow) {
   const enteredFrom = flow?.enteredFrom || [];
   const exitedTo = flow?.exitedTo || [];
@@ -313,8 +335,32 @@ function renderTransitionBreakdown(flow) {
   const hasData = entered + exited > 0;
   transitionMix.hidden = !hasData;
   transitionEmpty.hidden = hasData;
-  fillBreakdownRows(enteredFromRows, enteredFrom, entered, row => flowStatusLabel(row, flow));
-  fillBreakdownRows(exitedToRows, exitedTo, exited);
+  const enteredLabel = row => flowStatusLabel(row, flow);
+  fillBreakdownRows(
+    enteredFromRows,
+    sortBreakdownRows(enteredFrom, { ...flowSortState.entered, labelFor: enteredLabel }),
+    entered,
+    enteredLabel,
+  );
+  fillBreakdownRows(
+    exitedToRows,
+    sortBreakdownRows(exitedTo, flowSortState.exited),
+    exited,
+  );
+  updateFlowSortIndicators();
+}
+
+function handleFlowSort(event) {
+  const table = event.currentTarget.dataset.flowTable;
+  const column = event.currentTarget.dataset.flowSort;
+  const state = flowSortState[table];
+  if (!state) return;
+  state.ascending = column === state.column ? !state.ascending : column === 'label';
+  state.column = column;
+  const ranged = filterDaysByRange(journalDays, filters.from.value, filters.to.value);
+  const periods = flowBuckets(ranged, flowPeriod);
+  const selected = periods.find(flow => flow.key === selectedFlow) ?? periods.at(-1);
+  if (selected) renderTransitionBreakdown(selected);
 }
 
 function selectFlow(flow) {
@@ -586,21 +632,49 @@ function renderWinbacks() {
 function renderPrevStatus(episodes, cohortLabels, hasCohortFilters) {
   const empty = document.getElementById('prev-empty');
 
-  const byPrev = new Map();
-  for (const ep of episodes) {
-    const key = ep.prevStatus || 'unknown';
-    const row = byPrev.get(key) ?? { status: key, salons: new Set(), episodes: [] };
-    row.salons.add(ep.organizationId);
-    row.episodes.push(ep);
-    byPrev.set(key, row);
+  if (episodes && cohortLabels) {
+    const byPrev = new Map();
+    for (const ep of episodes) {
+      const key = ep.prevStatus || 'unknown';
+      const row = byPrev.get(key) ?? { status: key, salons: new Set(), episodes: [] };
+      row.salons.add(ep.organizationId);
+      row.episodes.push(ep);
+      byPrev.set(key, row);
+    }
+    prevStatusSnapshot = {
+      rows: [...byPrev.values()],
+      cohortLabels,
+      hasCohortFilters,
+    };
   }
-  const rows = [...byPrev.values()].sort((a, b) => b.salons.size - a.salons.size
-    || b.episodes.length - a.episodes.length
-    || statusLabel(a.status).localeCompare(statusLabel(b.status), 'ru'));
+  if (!prevStatusSnapshot) return;
+
+  const direction = prevSortAscending ? 1 : -1;
+  const rows = [...prevStatusSnapshot.rows].sort((a, b) => {
+    let cmp = 0;
+    if (prevSortColumn === 'label') {
+      cmp = statusLabel(a.status).localeCompare(statusLabel(b.status), 'ru');
+    } else if (prevSortColumn === 'salons') cmp = a.salons.size - b.salons.size;
+    else if (prevSortColumn === 'episodes') cmp = a.episodes.length - b.episodes.length;
+    if (cmp === 0) {
+      cmp = b.salons.size - a.salons.size
+        || b.episodes.length - a.episodes.length
+        || statusLabel(a.status).localeCompare(statusLabel(b.status), 'ru');
+      return cmp;
+    }
+    return cmp * direction;
+  });
 
   empty.hidden = rows.length > 0;
-  empty.textContent = hasCohortFilters ? 'По выбранным фильтрам отключений нет.' : 'За выбранный период отключений не было.';
+  empty.textContent = prevStatusSnapshot.hasCohortFilters
+    ? 'По выбранным фильтрам отключений нет.'
+    : 'За выбранный период отключений не было.';
   document.getElementById('prev-wrap').hidden = !rows.length;
+  DashboardRuntime.setTableSort(
+    prevSortButtons,
+    prevSortButtons.find(button => button.dataset.prevSort === prevSortColumn),
+    prevSortAscending,
+  );
   const tbody = document.getElementById('prev-rows');
   tbody.replaceChildren(...rows.map(row => {
     const tr = document.createElement('tr');
@@ -612,13 +686,23 @@ function renderPrevStatus(episodes, cohortLabels, hasCohortFilters) {
     button.className = 'row-action';
     button.textContent = `${label} →`;
     button.setAttribute('aria-label', `${label}, открыть салоны в очереди`);
-    setQueueAction(button, row.episodes, [`Переходы ${label} → disabled`, ...cohortLabels]);
+    setQueueAction(button, row.episodes, [
+      `Переходы ${label} → disabled`,
+      ...prevStatusSnapshot.cohortLabels,
+    ]);
     name.append(button.disabled ? label : button);
     tr.append(name);
     tr.insertCell().textContent = integer.format(row.salons.size);
     tr.insertCell().textContent = integer.format(row.episodes.length);
     return tr;
   }));
+}
+
+function handlePrevSort(event) {
+  const column = event.currentTarget.dataset.prevSort;
+  prevSortAscending = column === prevSortColumn ? !prevSortAscending : column === 'label';
+  prevSortColumn = column;
+  renderPrevStatus();
 }
 
 function pairMatchesFilters(pair) {
@@ -674,6 +758,7 @@ function renderShowRate(episodes) {
     wrap.hidden = true;
     empty.hidden = false;
     empty.textContent = 'В текущем снимке нет данных о сопоставимых парах.';
+    showrateSnapshot = null;
     return;
   }
 
@@ -686,6 +771,7 @@ function renderShowRate(episodes) {
     empty.textContent = activeInSelection
       ? 'Для отфильтрованных отключений сопоставимых пар нет.'
       : 'В выборке нет переходов active → disabled.';
+    showrateSnapshot = null;
     return;
   }
 
@@ -701,29 +787,84 @@ function renderShowRate(episodes) {
   note.hidden = false;
   note.textContent = `Окно 28 дней. Доходимость — визиты из записей с исходом «пришёл» или «не явился». Найдено ${matchShare}.`;
 
-  function row(label, agg, extra) {
+  showrateSnapshot = [
+    {
+      index: 0,
+      label: 'Отключившиеся после active',
+      pairs: caseAgg.pairs,
+      arrived: caseAgg.arrived,
+      notArrived: caseAgg.notArrived,
+      rate: caseAgg.showRate,
+      cancelled: caseAgg.cancelled,
+      pending: caseAgg.pending,
+      extra: '',
+    },
+    {
+      index: 1,
+      label: 'Оставались active',
+      pairs: controlAgg.pairs,
+      arrived: controlAgg.arrived,
+      notArrived: controlAgg.notArrived,
+      rate: controlAgg.showRate,
+      cancelled: controlAgg.cancelled,
+      pending: controlAgg.pending,
+      extra: uniqueControls !== filteredPairs.length
+        ? ` · ${integer.format(uniqueControls)} уник.`
+        : '',
+    },
+  ];
+  renderShowRateRows();
+}
+
+function renderShowRateRows() {
+  if (!showrateSnapshot) return;
+  const direction = showrateSortAscending ? 1 : -1;
+  const rows = [...showrateSnapshot].sort((left, right) => {
+    let cmp = 0;
+    if (showrateSortColumn === 'label') cmp = left.index - right.index;
+    else if (showrateSortColumn === 'pairs') cmp = left.pairs - right.pairs;
+    else if (showrateSortColumn === 'arrived') cmp = left.arrived - right.arrived;
+    else if (showrateSortColumn === 'notArrived') cmp = left.notArrived - right.notArrived;
+    else if (showrateSortColumn === 'rate') {
+      const a = left.rate;
+      const b = right.rate;
+      if (a == null && b == null) cmp = 0;
+      else if (a == null) cmp = 1;
+      else if (b == null) cmp = -1;
+      else cmp = a - b;
+    } else if (showrateSortColumn === 'cancelled') cmp = left.cancelled - right.cancelled;
+    else if (showrateSortColumn === 'pending') cmp = left.pending - right.pending;
+    if (cmp === 0) cmp = left.index - right.index;
+    return cmp * direction;
+  });
+  DashboardRuntime.setTableSort(
+    showrateSortButtons,
+    showrateSortButtons.find(button => button.dataset.showrateSort === showrateSortColumn),
+    showrateSortAscending,
+  );
+  document.getElementById('showrate-rows').replaceChildren(...rows.map(item => {
     const tr = document.createElement('tr');
-    const known = (agg.arrived || 0) + (agg.notArrived || 0);
+    const known = (item.arrived || 0) + (item.notArrived || 0);
     const rateText = known
-      ? `${formatShare(agg.showRate)} (${integer.format(agg.arrived)} / ${integer.format(known)})`
+      ? `${formatShare(item.rate)} (${integer.format(item.arrived)} / ${integer.format(known)})`
       : '—';
     tr.innerHTML = `
-      <th scope="row">${label}</th>
-      <td>${integer.format(agg.pairs)}${extra || ''}</td>
-      <td>${integer.format(agg.arrived)}</td>
-      <td>${integer.format(agg.notArrived)}</td>
+      <th scope="row">${item.label}</th>
+      <td>${integer.format(item.pairs)}${item.extra || ''}</td>
+      <td>${integer.format(item.arrived)}</td>
+      <td>${integer.format(item.notArrived)}</td>
       <td>${rateText}</td>
-      <td>${integer.format(agg.cancelled)}</td>
-      <td>${integer.format(agg.pending)}</td>`;
+      <td>${integer.format(item.cancelled)}</td>
+      <td>${integer.format(item.pending)}</td>`;
     return tr;
-  }
+  }));
+}
 
-  document.getElementById('showrate-rows').replaceChildren(
-    row('Отключившиеся после active', caseAgg, ''),
-    row('Оставались active', controlAgg, uniqueControls !== filteredPairs.length
-      ? ` · ${integer.format(uniqueControls)} уник.`
-      : ''),
-  );
+function handleShowrateSort(event) {
+  const column = event.currentTarget.dataset.showrateSort;
+  showrateSortAscending = column === showrateSortColumn ? !showrateSortAscending : column === 'label';
+  showrateSortColumn = column;
+  renderShowRateRows();
 }
 
 function renderSubtypes() {
@@ -879,6 +1020,9 @@ for (const el of Object.values(filters)) {
 }
 reset.addEventListener('click', resetFilters);
 refresh.addEventListener('click', () => loadData({ refreshFromDb: true }));
+for (const button of flowSortButtons) button.addEventListener('click', handleFlowSort);
+for (const button of prevSortButtons) button.addEventListener('click', handlePrevSort);
+for (const button of showrateSortButtons) button.addEventListener('click', handleShowrateSort);
 
 connectPeriodSwitch('flow-period', period => {
   flowPeriod = period;

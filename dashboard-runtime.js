@@ -7,6 +7,7 @@
     trial: 'trial',
     active: 'active',
     disabled: 'disabled',
+    'balance-credits': 'balanceCredits',
   };
 
   function isStatic() {
@@ -22,6 +23,9 @@
 
   function shapeSnapshot(full, detail) {
     if (!full) return null;
+    if (detail === 'balance-credits') {
+      return { snapshot: full.snapshot, balanceCredits: full.balanceCredits };
+    }
     if (detail === 'payment-error') {
       return {
         ...full,
@@ -186,6 +190,209 @@
     return `Данные на ${formatMoscowStamp(date)}`;
   }
 
+  const moscowDay = new Intl.DateTimeFormat('sv-SE', {
+    year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Moscow',
+  });
+  const datePresets = [
+    ['today', 'Сегодня'], ['yesterday', 'Вчера'],
+    ['this-week', 'Текущая неделя'], ['last-week', 'Прошлая неделя'],
+    ['this-month', 'Текущий месяц'], ['last-month', 'Прошлый месяц'],
+    ['this-year', 'Текущий год'], ['all', 'Всё время'],
+  ];
+  const dateRangeStorageKey = 'accounting:date-range';
+
+  function moscowDateKey(date = new Date()) {
+    return moscowDay.format(date);
+  }
+
+  function shiftDate(day, offset) {
+    const date = new Date(`${day}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + offset);
+    return date.toISOString().slice(0, 10);
+  }
+
+  function mondayOf(day) {
+    const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+    return shiftDate(day, -((weekday + 6) % 7));
+  }
+
+  function validDateKey(day) {
+    if (typeof day !== 'string' || !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+    const date = new Date(`${day}T00:00:00Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day;
+  }
+
+  function resolveDateRange(selection, today = moscowDateKey()) {
+    switch (selection?.preset) {
+      case 'today': return { from: today, to: today };
+      case 'yesterday': {
+        const yesterday = shiftDate(today, -1);
+        return { from: yesterday, to: yesterday };
+      }
+      case 'this-week': return { from: mondayOf(today), to: today };
+      case 'last-week': {
+        const monday = mondayOf(today);
+        return { from: shiftDate(monday, -7), to: shiftDate(monday, -1) };
+      }
+      case 'this-month': return { from: `${today.slice(0, 7)}-01`, to: today };
+      case 'last-month': {
+        const last = shiftDate(`${today.slice(0, 7)}-01`, -1);
+        return { from: `${last.slice(0, 7)}-01`, to: last };
+      }
+      case 'this-year': return { from: `${today.slice(0, 4)}-01-01`, to: today };
+      case 'all': return { from: null, to: null };
+      case 'custom': {
+        const { from, to } = selection;
+        return validDateKey(from) && validDateKey(to) && from <= to ? { from, to } : null;
+      }
+      default: return null;
+    }
+  }
+
+  function formatDateRange(from, to) {
+    const format = day => day.split('-').reverse().join('.');
+    return from === to ? format(from) : `${format(from)} – ${format(to)}`;
+  }
+
+  function mountDateRange(root, onChange) {
+    if (isStatic()) return null;
+
+    const label = root.dataset.label;
+    root.innerHTML = `
+      <button class="date-range-trigger" type="button" aria-expanded="false">
+        <span class="date-range-label"></span>
+        <strong class="date-range-value"></strong>
+      </button>
+      <form class="date-range-panel" hidden novalidate>
+        <div class="date-range-fields">
+          <label class="filter-field"><span>С (МСК)</span><input name="from" type="date" required></label>
+          <label class="filter-field"><span>По (МСК)</span><input name="to" type="date" required></label>
+        </div>
+        <p class="date-range-error" role="alert" hidden></p>
+        <div class="date-range-presets" role="group" aria-label="Быстрый выбор периода"></div>
+        <div class="date-range-actions">
+          <button class="row-action" type="button">Сбросить период</button>
+          <button class="refresh-control" type="submit">Применить</button>
+        </div>
+      </form>`;
+
+    const trigger = root.querySelector('.date-range-trigger');
+    const value = root.querySelector('.date-range-value');
+    const panel = root.querySelector('.date-range-panel');
+    const error = root.querySelector('.date-range-error');
+    const from = panel.elements.namedItem('from');
+    const to = panel.elements.namedItem('to');
+    panel.id = `${root.id}-panel`;
+    error.id = `${root.id}-error`;
+    trigger.setAttribute('aria-controls', panel.id);
+    root.querySelector('.date-range-label').textContent = label;
+
+    let selection = null;
+    try {
+      const stored = JSON.parse(global.sessionStorage.getItem(dateRangeStorageKey));
+      if (resolveDateRange(stored)) selection = stored;
+    } catch {
+      // The control remains usable when storage is unavailable.
+    }
+
+    const choices = datePresets.map(([preset, name]) => {
+      const button = document.createElement('button');
+      button.className = 'date-range-preset';
+      button.type = 'button';
+      button.textContent = name;
+      button.addEventListener('click', () => apply({ preset }));
+      return { preset, name, button };
+    });
+    root.querySelector('.date-range-presets').append(...choices.map(choice => choice.button));
+
+    function setError(message, fields = []) {
+      error.hidden = !message;
+      error.textContent = message;
+      for (const field of [from, to]) {
+        if (fields.includes(field)) {
+          field.setAttribute('aria-invalid', 'true');
+          field.setAttribute('aria-describedby', error.id);
+        } else {
+          field.removeAttribute('aria-invalid');
+          field.removeAttribute('aria-describedby');
+        }
+      }
+    }
+
+    function sync() {
+      const range = resolveDateRange(selection);
+      const dates = range?.from ? formatDateRange(range.from, range.to) : '';
+      const name = choices.find(choice => choice.preset === selection?.preset)?.name;
+      value.textContent = [name, dates].filter(Boolean).join(' · ') || 'По умолчанию';
+      from.value = range?.from ?? '';
+      to.value = range?.to ?? '';
+      for (const choice of choices) {
+        choice.button.setAttribute('aria-pressed', String(choice.preset === selection?.preset));
+      }
+      setError('');
+    }
+
+    function close(returnFocus = false) {
+      panel.hidden = true;
+      trigger.setAttribute('aria-expanded', 'false');
+      if (returnFocus) trigger.focus();
+    }
+
+    function apply(next) {
+      selection = next;
+      try {
+        if (next) global.sessionStorage.setItem(dateRangeStorageKey, JSON.stringify(next));
+        else global.sessionStorage.removeItem(dateRangeStorageKey);
+      } catch {
+        // Only persistence depends on storage.
+      }
+      sync();
+      close(true);
+      onChange(resolveDateRange(selection));
+    }
+
+    trigger.addEventListener('click', () => {
+      if (!panel.hidden) {
+        close();
+        return;
+      }
+      sync();
+      panel.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+    });
+    root.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || panel.hidden) return;
+      event.preventDefault();
+      close(true);
+    });
+    root.addEventListener('focusout', event => {
+      if (event.relatedTarget && !root.contains(event.relatedTarget)) close();
+    });
+    document.addEventListener('pointerdown', event => {
+      if (!root.contains(event.target)) close();
+    });
+    panel.addEventListener('input', () => setError(''));
+    panel.addEventListener('submit', event => {
+      event.preventDefault();
+      const custom = { preset: 'custom', from: from.value, to: to.value };
+      const invalid = [from, to].filter(field => !validDateKey(field.value));
+      if (invalid.length) {
+        setError('Укажите обе даты.', invalid);
+        invalid[0].focus();
+      } else if (!resolveDateRange(custom)) {
+        setError('Начало периода должно быть раньше окончания или совпадать с ним.', [from, to]);
+        from.focus();
+      } else {
+        apply(custom);
+      }
+    });
+    root.querySelector('.date-range-actions .row-action').addEventListener('click', () => apply(null));
+
+    sync();
+    root.hidden = false;
+    return { range: () => resolveDateRange(selection) };
+  }
+
   function showStaticStamp(data) {
     if (!isStatic()) return;
     const status = document.getElementById('refresh-status');
@@ -207,11 +414,24 @@
       `${select.labels[0].textContent.trim()}: ${select.selectedOptions[0].textContent.trim()}`);
   }
 
-  function renderSalonPage(count, requestedPage, perPage, { filtered = false, emptyMessage } = {}) {
+  function renderTablePage(count, requestedPage, perPage, prefix) {
     const pageCount = Math.ceil(count / perPage);
     const page = Math.max(1, Math.min(requestedPage, pageCount));
     const start = (page - 1) * perPage;
     const end = Math.min(start + perPage, count);
+
+    const pagination = document.getElementById(`${prefix}-pagination`);
+    pagination.hidden = count === 0;
+    pagination.querySelector('.flow-controls').hidden = pageCount <= 1;
+    document.getElementById(`${prefix}-prev`).disabled = page <= 1;
+    document.getElementById(`${prefix}-next`).disabled = page >= pageCount;
+    document.getElementById(`${prefix}-page-info`).textContent = count
+      ? `${integer.format(start + 1)}–${integer.format(end)} из ${integer.format(count)} · Страница ${integer.format(page)} из ${integer.format(pageCount)}`
+      : '';
+    return { page, start, end };
+  }
+
+  function renderSalonPage(count, requestedPage, perPage, { filtered = false, emptyMessage } = {}) {
     document.getElementById('salon-count').textContent = `Найдено салонов: ${integer.format(count)}`;
     document.getElementById('salons-scroll').hidden = count === 0;
     const empty = document.getElementById('salons-empty');
@@ -222,16 +442,7 @@
     }
     document.getElementById('download-salons').disabled = count === 0;
 
-    const pagination = document.getElementById('salon-pagination');
-    pagination.hidden = count === 0;
-    const navigation = pagination.querySelector('.flow-controls');
-    navigation.hidden = pageCount <= 1;
-    document.getElementById('salon-prev').disabled = page <= 1;
-    document.getElementById('salon-next').disabled = page >= pageCount;
-    document.getElementById('salon-page-info').textContent = count
-      ? `${integer.format(start + 1)}–${integer.format(end)} из ${integer.format(count)} · Страница ${integer.format(page)} из ${integer.format(pageCount)}`
-      : '';
-    return { page, start, end };
+    return renderTablePage(count, requestedPage, perPage, 'salon');
   }
 
   function csvCell(value, forceText = false) {
@@ -273,10 +484,17 @@
     detailFromApiPath,
     setTableSort,
     formatDataAsOf,
+    moscowDateKey,
+    shiftDate,
+    mondayOf,
+    resolveDateRange,
+    formatDateRange,
+    mountDateRange,
     formatCount,
     formatShare,
     showSnapshotError,
     selectedFilterLabels,
+    renderTablePage,
     renderSalonPage,
     csvCell,
     downloadCsv,

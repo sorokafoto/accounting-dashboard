@@ -38,6 +38,32 @@
 
   const integer = new Intl.NumberFormat('ru-RU');
 
+  const breakdownCollator = new Intl.Collator('ru-RU', { numeric: true, sensitivity: 'base' });
+
+  function sortBreakdownRows(rows, {
+    column = 'count',
+    ascending = false,
+    labelFor = row => statusLabel(row.status),
+  } = {}) {
+    const direction = ascending ? 1 : -1;
+    return [...(rows || [])].sort((left, right) => {
+      const leftLabel = String(labelFor(left) ?? '');
+      const rightLabel = String(labelFor(right) ?? '');
+      let cmp = 0;
+      if (column === 'label') {
+        cmp = breakdownCollator.compare(leftLabel, rightLabel);
+      } else {
+        cmp = Number(left.count || 0) - Number(right.count || 0);
+      }
+      if (cmp === 0) {
+        cmp = breakdownCollator.compare(leftLabel, rightLabel);
+        if (cmp === 0) cmp = Number(right.count || 0) - Number(left.count || 0);
+        return cmp;
+      }
+      return cmp * direction;
+    });
+  }
+
   function fillBreakdownRows(tbody, rows, total, labelFor = row => statusLabel(row.status)) {
     if (!tbody) return;
     if (!rows.length || !total) {
@@ -143,6 +169,48 @@
       if (toDay && day > toDay) return false;
       return true;
     });
+  }
+
+  function observationBuckets(observations, period, range, today = global.DashboardRuntime.moscowDateKey()) {
+    if (!observations.length) return [];
+
+    const { shiftDate, mondayOf } = global.DashboardRuntime;
+    const first = observations[0].day;
+    const last = observations.at(-1).day;
+    const from = range.from && range.from > first ? range.from : first;
+    const to = range.to && range.to < last ? range.to : last;
+    if (from > to) return [];
+
+    const monthOf = day => `${day.slice(0, 7)}-01`;
+    const keyFor = { day: day => day, week: mondayOf, month: monthOf }[period];
+    function nextKey(key) {
+      if (period !== 'month') return shiftDate(key, period === 'week' ? 7 : 1);
+      const date = new Date(`${key}T00:00:00Z`);
+      date.setUTCMonth(date.getUTCMonth() + 1);
+      return date.toISOString().slice(0, 10);
+    }
+
+    const latest = new Map();
+    for (const entry of filterDaysByRange(observations, from, to)) {
+      latest.set(keyFor(entry.day), entry);
+    }
+
+    const points = [];
+    for (let key = keyFor(from); key <= to; key = nextKey(key)) {
+      const entry = latest.get(key);
+      const previous = points.at(-1)?.count;
+      const end = shiftDate(nextKey(key), -1);
+      points.push({
+        [period]: key,
+        from: key < from ? from : key,
+        to: end > to ? to : end,
+        count: entry?.count ?? null,
+        snapshot: entry?.snapshot ?? null,
+        delta: entry && previous != null ? entry.count - previous : null,
+        current: key === keyFor(today),
+      });
+    }
+    return points;
   }
 
   function sumWinbacks(days) {
@@ -261,10 +329,12 @@
     WINBACK_LABELS,
     statusLabel,
     aggregateBreakdown,
+    sortBreakdownRows,
     fillBreakdownRows,
     flowBuckets,
     winbackBuckets,
     filterDaysByRange,
+    observationBuckets,
     sumWinbacks,
     defaultFourCompletedWeeksMsk,
     axisCeiling,

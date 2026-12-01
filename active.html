@@ -14,11 +14,12 @@
       --chart-line: #2f6b4f;
       --status: #2f6b4f;
     }
-    .salon-table { min-width: 96rem; }
+    .salon-table { min-width: 103rem; }
     .salon-col-name { width: 14%; }
     .salon-col-crm { width: 8%; }
     .salon-col-tariff { width: 7%; }
     .salon-col-staff { width: 8%; }
+    .salon-col-branches { width: 7rem; }
     .salon-col-days { width: 8%; }
     .salon-col-revenue { width: 10%; }
     .salon-col-pays { width: 8%; }
@@ -138,6 +139,7 @@
     </header>
 
     <div id="report" hidden>
+      <div class="date-range" id="active-date-range" data-label="Период графиков" hidden></div>
       <div class="kpi-grid">
         <section class="panel current" aria-labelledby="kpi-total-label">
           <strong id="current-count">—</strong>
@@ -160,12 +162,13 @@
       <section class="panel" aria-labelledby="status-title">
         <div class="flow-header">
           <h2 id="status-title">Количество салонов в active</h2>
-          <div class="flow-controls" id="status-period" role="group" aria-label="Период количества салонов">
+          <div class="flow-controls" id="status-period" role="group" aria-label="Группировка замеров количества салонов">
             <button class="flow-toggle" type="button" data-period="day" aria-pressed="true">По дням</button>
             <button class="flow-toggle" type="button" data-period="week" aria-pressed="false">По неделям</button>
             <button class="flow-toggle" type="button" data-period="month" aria-pressed="false">По месяцам</button>
           </div>
         </div>
+        <p class="hint" id="stock-coverage" hidden></p>
         <ul class="chart-legend" id="chart-legend" aria-label="Легенда">
           <li><span class="legend-area" aria-hidden="true"></span>Количество салонов</li>
           <li><span class="legend-bars" aria-hidden="true"></span><span id="stock-delta-label">Дельта к прошлому дню</span></li>
@@ -189,21 +192,27 @@
       <section class="panel" aria-labelledby="flows-title">
         <div class="flow-header">
           <h2 id="flows-title">Входы и выходы active</h2>
-          <div class="flow-controls" id="flow-period" role="group" aria-label="Период переходов">
+          <div class="flow-controls" id="flow-period" role="group" aria-label="Группировка переходов">
             <button class="flow-toggle" type="button" data-period="day" aria-pressed="true">По дням</button>
             <button class="flow-toggle" type="button" data-period="week" aria-pressed="false">По неделям</button>
           </div>
         </div>
+        <p class="hint" id="flow-coverage" hidden></p>
         <p class="hint" id="flows-empty" hidden>Пока нет данных о сменах статуса.</p>
         <div class="chart-scroll" id="flows-scroll" role="region" aria-labelledby="flows-title" tabindex="0">
           <div class="flow-grid" id="flow-grid"></div>
         </div>
+        <p class="hint" id="flow-partial" hidden>* Неполный период в пределах выбранных дат или доступного журнала.</p>
         <div class="mix-grid" id="transition-mix" hidden>
           <div class="mix-block">
             <h3 id="entered-from-title">Вошли в active из</h3>
             <div class="table-scroll">
               <table class="data-table data-table--metrics" aria-labelledby="entered-from-title">
-                <thead><tr><th scope="col">Откуда</th><th scope="col">Переходов</th><th scope="col">Доля переходов</th></tr></thead>
+                <thead><tr>
+                  <th scope="col"><button class="sort-button" type="button" data-flow-table="entered" data-flow-sort="label">Откуда<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  <th scope="col" aria-sort="descending"><button class="sort-button" type="button" data-flow-table="entered" data-flow-sort="count">Переходов<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                  <th scope="col"><button class="sort-button" type="button" data-flow-table="entered" data-flow-sort="share">Доля переходов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                </tr></thead>
                 <tbody id="entered-from-rows"></tbody>
               </table>
             </div>
@@ -212,7 +221,11 @@
             <h3 id="exited-to-title">Ушли из active в</h3>
             <div class="table-scroll">
               <table class="data-table data-table--metrics" aria-labelledby="exited-to-title">
-                <thead><tr><th scope="col">Куда</th><th scope="col">Переходов</th><th scope="col">Доля переходов</th></tr></thead>
+                <thead><tr>
+                  <th scope="col"><button class="sort-button" type="button" data-flow-table="exited" data-flow-sort="label">Куда<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  <th scope="col" aria-sort="descending"><button class="sort-button" type="button" data-flow-table="exited" data-flow-sort="count">Переходов<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                  <th scope="col"><button class="sort-button" type="button" data-flow-table="exited" data-flow-sort="share">Доля переходов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                </tr></thead>
                 <tbody id="exited-to-rows"></tbody>
               </table>
             </div>
@@ -252,9 +265,9 @@
           <table class="data-table data-table--metrics" aria-labelledby="specialty-share-title">
             <thead>
               <tr>
-                <th scope="col">Направление</th>
-                <th scope="col">Салонов</th>
-                <th scope="col">Доля салонов</th>
+                <th scope="col"><button class="sort-button" type="button" data-specialty-share-sort="label">Направление<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col" aria-sort="descending"><button class="sort-button" type="button" data-specialty-share-sort="salons">Салонов<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-specialty-share-sort="share">Доля салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
               </tr>
             </thead>
             <tbody id="specialty-share-rows"></tbody>
@@ -264,15 +277,14 @@
 
       <section class="panel" aria-labelledby="specialty-outcome-title">
         <h2 id="specialty-outcome-title">Записи и визиты от Алики по направлениям</h2>
-        <p class="hint" id="specialty-outcome-window">—</p>
         <p class="hint" id="specialty-outcome-empty" hidden>Нет салонов в выбранной базе.</p>
         <div class="table-scroll" role="region" aria-labelledby="specialty-outcome-title" tabindex="0">
           <table class="data-table data-table--metrics" id="specialty-outcome-table" aria-labelledby="specialty-outcome-title">
             <thead>
               <tr>
-                <th scope="col">Направление</th>
-                <th scope="col" class="num-cell">Салонов</th>
-                <th scope="col" class="num-cell">С визитом от Алики</th>
+                <th scope="col" aria-sort="ascending"><button class="sort-button" type="button" data-specialty-outcome-sort="label">Направление<span class="sort-icon" aria-hidden="true">↑</span></button></th>
+                <th scope="col" class="num-cell"><button class="sort-button" type="button" data-specialty-outcome-sort="salons">Салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col" class="num-cell"><button class="sort-button" type="button" data-specialty-outcome-sort="withVisit">С визитом от Алики<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col">Разбивка</th>
               </tr>
             </thead>
@@ -288,14 +300,14 @@
           <table class="data-table data-table--metrics slice-outcome-table" aria-labelledby="outcome-table-title">
             <thead>
               <tr>
-                <th scope="col">Исход</th>
-                <th scope="col">Салонов</th>
-                <th scope="col">Доля салонов</th>
-                <th scope="col">Записи</th>
-                <th scope="col">Визиты</th>
-                <th scope="col">Доходимость</th>
-                <th scope="col">Отмены</th>
-                <th scope="col">Неизвестно</th>
+                <th scope="col" aria-sort="ascending"><button class="sort-button" type="button" data-slice-outcome-sort="label">Исход<span class="sort-icon" aria-hidden="true">↑</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-slice-outcome-sort="salons">Салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-slice-outcome-sort="share">Доля салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-slice-outcome-sort="bookings">Записи<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-slice-outcome-sort="visits">Визиты<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-slice-outcome-sort="rate">Доходимость<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-slice-outcome-sort="cancelled">Отмены<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-slice-outcome-sort="pending">Неизвестно<span class="sort-icon" aria-hidden="true">↕</span></button></th>
               </tr>
             </thead>
             <tbody id="outcome-rows"></tbody>
@@ -315,10 +327,10 @@
           <table class="data-table data-table--metrics" aria-labelledby="tenure-title">
             <thead>
               <tr>
-                <th scope="col">Дней</th>
-                <th scope="col">Салонов</th>
-                <th scope="col">Доля с визитом</th>
-                <th scope="col">Медиана выручки</th>
+                <th scope="col" aria-sort="ascending"><button class="sort-button" type="button" data-tenure-sort="label">Дней<span class="sort-icon" aria-hidden="true">↑</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-tenure-sort="salons">Салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-tenure-sort="visitShare">Доля с визитом<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-tenure-sort="revenue">Медиана выручки<span class="sort-icon" aria-hidden="true">↕</span></button></th>
               </tr>
             </thead>
             <tbody id="tenure-rows"></tbody>
@@ -328,17 +340,15 @@
 
       <section class="panel" aria-labelledby="volume-title">
         <h2 id="volume-title">Активные салоны по числу визитов</h2>
-        <p class="hint" id="volume-window">—</p>
-        <p class="hint">Медиана мастеров с визитами: для каждого салона считаются уникальные мастера, у которых был хотя бы один состоявшийся визит за период; затем берётся медиана по салонам группы. Половинные значения сохраняются.</p>
         <p class="hint" id="volume-empty" hidden>Нет салонов в выбранной базе.</p>
         <div class="table-scroll" role="region" aria-labelledby="volume-title" tabindex="0">
           <table class="data-table data-table--metrics" id="volume-table" aria-labelledby="volume-title">
             <thead>
               <tr>
-                <th scope="col">Визитов на салон</th>
-                <th scope="col">Салонов</th>
-                <th scope="col">Доля активных салонов</th>
-                <th scope="col">Медиана мастеров с визитами</th>
+                <th scope="col" aria-sort="ascending"><button class="sort-button" type="button" data-volume-sort="label">Визитов на салон<span class="sort-icon" aria-hidden="true">↑</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-volume-sort="salons">Салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-volume-sort="share">Доля активных салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-volume-sort="masters">Медиана мастеров с визитами<span class="sort-icon" aria-hidden="true">↕</span></button></th>
               </tr>
             </thead>
             <tbody id="volume-rows"></tbody>
@@ -409,9 +419,9 @@
           <table class="data-table data-table--metrics" id="specialty-median-table" aria-labelledby="specialty-median-title">
             <thead>
               <tr>
-                <th scope="col">Направление</th>
-                <th scope="col" class="num-cell">Салонов</th>
-                <th scope="col" class="num-cell">Медиана оплат Алике · 28д</th>
+                <th scope="col"><button class="sort-button" type="button" data-specialty-median-sort="label">Направление<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col" class="num-cell"><button class="sort-button" type="button" data-specialty-median-sort="salons">Салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col" class="num-cell" aria-sort="descending"><button class="sort-button" type="button" data-specialty-median-sort="median">Медиана оплат Алике · 28д<span class="sort-icon" aria-hidden="true">↓</span></button></th>
               </tr>
             </thead>
             <tbody id="specialty-median-rows"></tbody>
@@ -472,6 +482,22 @@
             </div>
           </div>
           <div class="mix-block">
+            <h3 id="branch-title">Размер сети</h3>
+            <p class="hint" id="branch-note">Все точки сети, которые есть в базе Алики.</p>
+            <div class="table-scroll">
+              <table class="data-table data-table--metrics" id="branch-table" aria-labelledby="branch-title" aria-describedby="branch-note">
+                <thead>
+                  <tr>
+                    <th scope="col" aria-sort="ascending"><button class="sort-button" type="button" data-mix-table="branches" data-mix-sort="label">Точек в сети<span class="sort-icon" aria-hidden="true">↑</span></button></th>
+                    <th scope="col"><button class="sort-button" type="button" data-mix-table="branches" data-mix-sort="salons">Точек active<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                    <th scope="col"><button class="sort-button" type="button" data-mix-table="branches" data-mix-sort="share">Доля<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  </tr>
+                </thead>
+                <tbody id="branch-rows"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="mix-block">
             <h3 id="city-title">Города</h3>
             <div class="table-scroll">
               <table class="data-table data-table--metrics" id="city-table" aria-labelledby="city-title">
@@ -508,6 +534,7 @@
               <col class="salon-col-crm">
               <col class="salon-col-tariff">
               <col class="salon-col-staff">
+              <col class="salon-col-branches">
               <col class="salon-col-days">
               <col class="salon-col-revenue">
               <col class="salon-col-pays">
@@ -520,6 +547,7 @@
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="crm">CRM<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="tariff">Тариф<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="employees">Сотрудники<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="branchPointCount">Точек в сети<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="daysInStatus">Дней в active<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col" class="num-cell" aria-sort="descending"><button class="sort-button" type="button" data-salon-sort="revenue">Оплатил Алике · 28д<span class="sort-icon" aria-hidden="true">↓</span></button></th>
                 <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="successPays">Число оплат · 28д<span class="sort-icon" aria-hidden="true">↕</span></button></th>

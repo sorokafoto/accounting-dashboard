@@ -192,9 +192,9 @@
             <table class="data-table data-table--metrics" aria-labelledby="prev-title">
               <thead>
                 <tr>
-                  <th scope="col">Статус до отключения</th>
-                  <th scope="col">Салонов</th>
-                  <th scope="col">Отключений</th>
+                  <th scope="col"><button class="sort-button" type="button" data-prev-sort="label">Статус до отключения<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  <th scope="col" aria-sort="descending"><button class="sort-button" type="button" data-prev-sort="salons">Салонов<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                  <th scope="col"><button class="sort-button" type="button" data-prev-sort="episodes">Отключений<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 </tr>
               </thead>
               <tbody id="prev-rows"></tbody>
@@ -231,7 +231,11 @@
               <h3 id="entered-from-title">Вошли в disabled из</h3>
               <div class="table-scroll">
                 <table class="data-table data-table--metrics" aria-labelledby="entered-from-title">
-                  <thead><tr><th scope="col">Откуда</th><th scope="col">Переходов</th><th scope="col">Доля переходов</th></tr></thead>
+                  <thead><tr>
+                    <th scope="col"><button class="sort-button" type="button" data-flow-table="entered" data-flow-sort="label">Откуда<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                    <th scope="col" aria-sort="descending"><button class="sort-button" type="button" data-flow-table="entered" data-flow-sort="count">Переходов<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                    <th scope="col"><button class="sort-button" type="button" data-flow-table="entered" data-flow-sort="share">Доля переходов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  </tr></thead>
                   <tbody id="entered-from-rows"></tbody>
                 </table>
               </div>
@@ -240,7 +244,11 @@
               <h3 id="exited-to-title">Ушли из disabled в</h3>
               <div class="table-scroll">
                 <table class="data-table data-table--metrics" aria-labelledby="exited-to-title">
-                  <thead><tr><th scope="col">Куда</th><th scope="col">Переходов</th><th scope="col">Доля переходов</th></tr></thead>
+                  <thead><tr>
+                    <th scope="col"><button class="sort-button" type="button" data-flow-table="exited" data-flow-sort="label">Куда<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                    <th scope="col" aria-sort="descending"><button class="sort-button" type="button" data-flow-table="exited" data-flow-sort="count">Переходов<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                    <th scope="col"><button class="sort-button" type="button" data-flow-table="exited" data-flow-sort="share">Доля переходов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  </tr></thead>
                   <tbody id="exited-to-rows"></tbody>
                 </table>
               </div>
@@ -294,13 +302,13 @@
               <table class="data-table data-table--metrics compare-table" aria-labelledby="showrate-title">
                 <thead>
                   <tr>
-                    <th scope="col">Группа</th>
-                    <th scope="col" class="num-cell">Пар</th>
-                    <th scope="col" class="num-cell">Пришли</th>
-                    <th scope="col" class="num-cell">Не явились</th>
-                    <th scope="col" class="num-cell">Доходимость</th>
-                    <th scope="col" class="num-cell">Отмены</th>
-                    <th scope="col" class="num-cell">Без исхода</th>
+                    <th scope="col" aria-sort="ascending"><button class="sort-button" type="button" data-showrate-sort="label">Группа<span class="sort-icon" aria-hidden="true">↑</span></button></th>
+                    <th scope="col" class="num-cell"><button class="sort-button" type="button" data-showrate-sort="pairs">Пар<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                    <th scope="col" class="num-cell"><button class="sort-button" type="button" data-showrate-sort="arrived">Пришли<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                    <th scope="col" class="num-cell"><button class="sort-button" type="button" data-showrate-sort="notArrived">Не явились<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                    <th scope="col" class="num-cell"><button class="sort-button" type="button" data-showrate-sort="rate">Доходимость<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                    <th scope="col" class="num-cell"><button class="sort-button" type="button" data-showrate-sort="cancelled">Отмены<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                    <th scope="col" class="num-cell"><button class="sort-button" type="button" data-showrate-sort="pending">Без исхода<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                   </tr>
                 </thead>
                 <tbody id="showrate-rows"></tbody>

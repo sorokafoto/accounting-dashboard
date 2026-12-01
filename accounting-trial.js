@@ -2,7 +2,7 @@
 
 const { csvCell } = DashboardRuntime;
 
-const { statusLabel: originLabel, flowBuckets, fillBreakdownRows, aggregateBreakdown } = AccountingStatusCharts;
+const { statusLabel: originLabel, flowBuckets, sortBreakdownRows, fillBreakdownRows, aggregateBreakdown } = AccountingStatusCharts;
 
 const refresh = document.getElementById('refresh');
 const refreshStatus = document.getElementById('refresh-status');
@@ -37,6 +37,11 @@ const transitionMix = document.getElementById('transition-mix');
 const transitionEmpty = document.getElementById('transition-empty');
 const enteredFromRows = document.getElementById('entered-from-rows');
 const exitedToRows = document.getElementById('exited-to-rows');
+const flowSortButtons = Array.from(document.querySelectorAll('[data-flow-sort]'));
+const flowSortState = {
+  entered: { column: 'count', ascending: false },
+  exited: { column: 'count', ascending: false },
+};
 const integer = new Intl.NumberFormat('ru-RU');
 const salonCollator = new Intl.Collator('ru-RU', { numeric: true, sensitivity: 'base' });
 const signed = new Intl.NumberFormat('ru-RU', { signDisplay: 'exceptZero' });
@@ -52,6 +57,10 @@ const monthTitle = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'nume
 const monthNames = new Intl.DateTimeFormat('ru-RU', { month: 'long', timeZone: 'UTC' });
 const c1MonthRows = document.getElementById('c1-month-rows');
 const c1MonthNote = document.getElementById('c1-month-note');
+const c1SortButtons = Array.from(document.querySelectorAll('[data-c1-sort]'));
+let c1SortColumn = 'month';
+let c1SortAscending = true;
+let c1Snapshot = null;
 const statusLabels = {
   week: {
     delta: 'К прошлой неделе',
@@ -324,6 +333,14 @@ function renderStatus() {
   if (selected) selectStatus(selected);
 }
 
+function updateFlowSortIndicators() {
+  for (const table of ['entered', 'exited']) {
+    const buttons = flowSortButtons.filter(button => button.dataset.flowTable === table);
+    const active = buttons.find(button => button.dataset.flowSort === flowSortState[table].column);
+    DashboardRuntime.setTableSort(buttons, active, flowSortState[table].ascending);
+  }
+}
+
 function renderTransitionBreakdown(flow) {
   if (!transitionMix || !transitionEmpty) return;
   const enteredFrom = flow?.enteredFrom || [];
@@ -333,8 +350,21 @@ function renderTransitionBreakdown(flow) {
   const hasData = entered + exited > 0;
   transitionMix.hidden = !hasData;
   transitionEmpty.hidden = hasData;
-  fillBreakdownRows(enteredFromRows, enteredFrom, entered);
-  fillBreakdownRows(exitedToRows, exitedTo, exited);
+  fillBreakdownRows(enteredFromRows, sortBreakdownRows(enteredFrom, flowSortState.entered), entered);
+  fillBreakdownRows(exitedToRows, sortBreakdownRows(exitedTo, flowSortState.exited), exited);
+  updateFlowSortIndicators();
+}
+
+function handleFlowSort(event) {
+  const table = event.currentTarget.dataset.flowTable;
+  const column = event.currentTarget.dataset.flowSort;
+  const state = flowSortState[table];
+  if (!state) return;
+  state.ascending = column === state.column ? !state.ascending : column === 'label';
+  state.column = column;
+  const periods = flowBuckets(journalDays, flowPeriod);
+  const selected = periods.find(flow => flow.key === selectedFlow) ?? periods.at(-1);
+  if (selected) renderTransitionBreakdown(selected);
 }
 
 function selectStatus(week) {
@@ -643,7 +673,9 @@ function renderC1Baseline(d30, months) {
   return baseline;
 }
 
-function renderC1(trial) {
+function renderC1(trial = c1Snapshot) {
+  if (!trial) return;
+  c1Snapshot = trial;
   const c1 = trial.c1 ?? {};
   const months = trial.c1Months ?? [];
   renderC1Horizon('d30', c1.d30);
@@ -651,21 +683,67 @@ function renderC1(trial) {
   renderC1Horizon('d7', c1.d7);
   renderC1Baseline(c1.d30, months);
 
-  let firstShown = true;
   let hasPending = false;
   let previousMatureRate = null;
-  const rows = months.map(row => {
+  const firstMonth = months[0]?.month;
+  const prepared = months.map((row, index) => {
     const pending = row.cohort < row.connected;
     const immature = row.cohort === 0;
     const fullyMature = isFullyMatureMonth(row);
     if (pending && row.cohort > 0) hasPending = true;
+    const rateValue = immature || !row.cohort ? null : c1Rate(row);
+    let deltaPp = null;
+    if (!immature && row.cohort && !pending && previousMatureRate !== null) {
+      deltaPp = 100 * (rateValue - previousMatureRate);
+    }
+    if (fullyMature) previousMatureRate = rateValue;
+    return {
+      row,
+      index,
+      pending,
+      immature,
+      rateValue,
+      deltaPp,
+      monthLabel: c1MonthLabel(row.month, row.month === firstMonth),
+    };
+  });
+  const direction = c1SortAscending ? 1 : -1;
+  prepared.sort((left, right) => {
+    let cmp = 0;
+    if (c1SortColumn === 'month') cmp = left.index - right.index;
+    else if (c1SortColumn === 'connected') cmp = left.row.connected - right.row.connected;
+    else if (c1SortColumn === 'cohort') cmp = left.row.cohort - right.row.cohort;
+    else if (c1SortColumn === 'activated') cmp = left.row.activated - right.row.activated;
+    else if (c1SortColumn === 'rate') {
+      const a = left.rateValue;
+      const b = right.rateValue;
+      if (a == null && b == null) cmp = 0;
+      else if (a == null) cmp = 1;
+      else if (b == null) cmp = -1;
+      else cmp = a - b;
+    } else if (c1SortColumn === 'delta') {
+      const a = left.deltaPp;
+      const b = right.deltaPp;
+      if (a == null && b == null) cmp = 0;
+      else if (a == null) cmp = 1;
+      else if (b == null) cmp = -1;
+      else cmp = a - b;
+    }
+    if (cmp === 0) cmp = left.index - right.index;
+    return cmp * direction;
+  });
+  DashboardRuntime.setTableSort(
+    c1SortButtons,
+    c1SortButtons.find(button => button.dataset.c1Sort === c1SortColumn),
+    c1SortAscending,
+  );
+  const items = prepared.map(({ row, pending, immature, rateValue, deltaPp, monthLabel }) => {
     const item = document.createElement('tr');
     if (pending) item.classList.add('pending');
     if (immature) item.classList.add('immature');
     const name = document.createElement('th');
     name.scope = 'row';
-    name.textContent = c1MonthLabel(row.month, firstShown);
-    firstShown = false;
+    name.textContent = monthLabel;
     const connected = document.createElement('td');
     connected.textContent = integer.format(row.connected);
     const cohort = document.createElement('td');
@@ -675,11 +753,11 @@ function renderC1(trial) {
     const rate = document.createElement('td');
     const delta = document.createElement('td');
     delta.className = 'c1-delta';
-    if (immature) {
+    if (immature || !row.cohort) {
       rate.textContent = 'ещё рано';
       rate.setAttribute('aria-label', 'Месяц ещё не созрел для C1 D30');
       delta.textContent = '—';
-    } else if (row.cohort) {
+    } else {
       const text = formatC1Rate(row.activated, row.cohort);
       if (pending) {
         const annotation = document.createElement('span');
@@ -690,25 +768,27 @@ function renderC1(trial) {
         delta.textContent = '—';
       } else {
         rate.textContent = text;
-        if (previousMatureRate === null) {
+        if (deltaPp === null) {
           delta.textContent = '—';
         } else {
-          const deltaPp = 100 * (c1Rate(row) - previousMatureRate);
           delta.textContent = formatPpChange(deltaPp);
           setDeltaClass(delta, deltaPp);
         }
       }
-    } else {
-      rate.textContent = 'ещё рано';
-      delta.textContent = '—';
     }
-    if (fullyMature) previousMatureRate = c1Rate(row);
     item.append(name, connected, cohort, activated, rate, delta);
     return item;
   });
-  c1MonthRows.replaceChildren(...rows);
+  c1MonthRows.replaceChildren(...items);
   c1MonthNote.hidden = !hasPending;
   document.getElementById('c1-month-table').hidden = months.length === 0;
+}
+
+function handleC1Sort(event) {
+  const column = event.currentTarget.dataset.c1Sort;
+  c1SortAscending = column === c1SortColumn ? !c1SortAscending : column === 'month';
+  c1SortColumn = column;
+  renderC1();
 }
 
 function mixLabelRank(table, row) {
@@ -984,6 +1064,8 @@ salonNext.addEventListener('click', () => {
 for (const button of salonSortButtons) button.addEventListener('click', handleSalonSort);
 for (const button of outcomeSortButtons) button.addEventListener('click', handleOutcomeSort);
 for (const button of mixSortButtons) button.addEventListener('click', handleMixSort);
+for (const button of flowSortButtons) button.addEventListener('click', handleFlowSort);
+for (const button of c1SortButtons) button.addEventListener('click', handleC1Sort);
 new ResizeObserver(drawChart).observe(chartFrame);
 chart.addEventListener('scroll', hideTooltip);
 refreshReport(true);

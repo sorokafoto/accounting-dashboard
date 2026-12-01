@@ -2,7 +2,7 @@
 
 const { csvCell } = DashboardRuntime;
 
-const { statusLabel: originLabel, flowBuckets, fillBreakdownRows } = AccountingStatusCharts;
+const { statusLabel: originLabel, flowBuckets, sortBreakdownRows, fillBreakdownRows } = AccountingStatusCharts;
 
 const refresh = document.getElementById('refresh');
 const refreshStatus = document.getElementById('refresh-status');
@@ -38,6 +38,11 @@ const transitionMix = document.getElementById('transition-mix');
 const transitionEmpty = document.getElementById('transition-empty');
 const enteredFromRows = document.getElementById('entered-from-rows');
 const exitedToRows = document.getElementById('exited-to-rows');
+const flowSortButtons = Array.from(document.querySelectorAll('[data-flow-sort]'));
+const flowSortState = {
+  entered: { column: 'count', ascending: false },
+  exited: { column: 'count', ascending: false },
+};
 const integer = new Intl.NumberFormat('ru-RU');
 const salonCollator = new Intl.Collator('ru-RU', { numeric: true, sensitivity: 'base' });
 const signed = new Intl.NumberFormat('ru-RU', { signDisplay: 'exceptZero' });
@@ -323,6 +328,14 @@ function selectStatus(week) {
   drawChart();
 }
 
+function updateFlowSortIndicators() {
+  for (const table of ['entered', 'exited']) {
+    const buttons = flowSortButtons.filter(button => button.dataset.flowTable === table);
+    const active = buttons.find(button => button.dataset.flowSort === flowSortState[table].column);
+    DashboardRuntime.setTableSort(buttons, active, flowSortState[table].ascending);
+  }
+}
+
 function renderTransitionBreakdown(flow) {
   if (!transitionMix || !transitionEmpty) return;
   const enteredFrom = flow?.enteredFrom || [];
@@ -332,8 +345,21 @@ function renderTransitionBreakdown(flow) {
   const hasData = entered + exited > 0;
   transitionMix.hidden = !hasData;
   transitionEmpty.hidden = hasData;
-  fillBreakdownRows(enteredFromRows, enteredFrom, entered);
-  fillBreakdownRows(exitedToRows, exitedTo, exited);
+  fillBreakdownRows(enteredFromRows, sortBreakdownRows(enteredFrom, flowSortState.entered), entered);
+  fillBreakdownRows(exitedToRows, sortBreakdownRows(exitedTo, flowSortState.exited), exited);
+  updateFlowSortIndicators();
+}
+
+function handleFlowSort(event) {
+  const table = event.currentTarget.dataset.flowTable;
+  const column = event.currentTarget.dataset.flowSort;
+  const state = flowSortState[table];
+  if (!state) return;
+  state.ascending = column === state.column ? !state.ascending : column === 'label';
+  state.column = column;
+  const periods = flowBuckets(journalDays, flowPeriod);
+  const selected = periods.find(flow => flow.key === selectedFlow) ?? periods.at(-1);
+  if (selected) renderTransitionBreakdown(selected);
 }
 
 function describeFlow(flow) {
@@ -795,6 +821,7 @@ salonNext.addEventListener('click', () => {
 for (const button of salonSortButtons) button.addEventListener('click', handleSalonSort);
 for (const button of outcomeSortButtons) button.addEventListener('click', handleOutcomeSort);
 for (const button of mixSortButtons) button.addEventListener('click', handleMixSort);
+for (const button of flowSortButtons) button.addEventListener('click', handleFlowSort);
 new ResizeObserver(drawChart).observe(chartFrame);
 chart.addEventListener('scroll', hideTooltip);
 refreshReport(true);

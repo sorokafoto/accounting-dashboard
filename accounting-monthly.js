@@ -6,6 +6,15 @@ const sortButtons = Array.from(document.querySelectorAll('#monthly-table .sort-b
 const refreshButton = document.getElementById('refresh');
 const refreshStatus = document.getElementById('refresh-status');
 const summaryCards = document.querySelectorAll('.summary-card');
+const attendanceStatus = document.getElementById('attendance-status');
+const attendanceResults = document.getElementById('attendance-results');
+const attendanceBreakdown = document.getElementById('attendance-breakdown');
+const attendanceGrouping = document.getElementById('attendance-grouping');
+const attendanceRows = document.getElementById('attendance-rows');
+const attendanceSortButtons = Array.from(document.querySelectorAll('[data-attendance-sort]'));
+let attendanceSnapshot;
+let attendanceSortKey = 'label';
+let attendanceAscending = true;
 const debtRows = document.getElementById('debt-rows');
 const debtTariffRows = document.getElementById('debt-tariff-rows');
 const debtSortButtons = Array.from(document.querySelectorAll('[data-debt-sort]'));
@@ -58,6 +67,9 @@ let sortColumn = 0;
 let ascending = true;
 let debtSortKey = 'status';
 let debtAscending = true;
+const debtTariffSortButtons = Array.from(document.querySelectorAll('[data-debt-tariff-sort]'));
+let debtTariffSortKey = 'tariff';
+let debtTariffAscending = true;
 let debtSnapshot = null;
 let debtPeriod = debtPeriodControls?.querySelector('[aria-pressed="true"]')?.dataset.period ?? 'month';
 let debtSelectedStatuses = new Set(debtStatusKeys);
@@ -148,6 +160,86 @@ function displaySummary(summary) {
   }
 }
 
+function attendanceRow(label, metrics, isTotal = false) {
+  const row = document.createElement('tr');
+  if (isTotal) row.className = 'table-total';
+  const heading = document.createElement('th');
+  heading.scope = 'row';
+  heading.textContent = label;
+  row.append(heading);
+
+  for (const key of ['salons', 'bookings', 'arrived', 'cancelled', 'unresolved']) {
+    row.insertCell().textContent = integer.format(metrics[key]);
+  }
+  const rate = row.insertCell();
+  rate.textContent = DashboardRuntime.formatShare(metrics.arrived, metrics.known);
+  const denominator = document.createElement('span');
+  denominator.className = 'attendance-denominator';
+  denominator.textContent = `из ${integer.format(metrics.known)}`;
+  rate.append(denominator);
+  return row;
+}
+
+function renderAttendanceRows() {
+  const dimension = attendanceGrouping.value;
+  const rows = [...attendanceSnapshot.dimensions[dimension]];
+  if (attendanceSortKey === 'label') {
+    if (!attendanceAscending) rows.reverse();
+  } else {
+    rows.sort((a, b) => {
+      const left = a[attendanceSortKey];
+      const right = b[attendanceSortKey];
+      if (left == null || right == null) return Number(left == null) - Number(right == null);
+      return (left - right) * (attendanceAscending ? 1 : -1);
+    });
+  }
+  document.getElementById('attendance-group-label').textContent =
+    attendanceGrouping.selectedOptions[0].textContent;
+  attendanceRows.replaceChildren(
+    ...rows.map(row => attendanceRow(row.label, row)),
+    attendanceRow('Всего', attendanceSnapshot.total, true),
+  );
+  DashboardRuntime.setTableSort(
+    attendanceSortButtons,
+    attendanceSortButtons.find(button => button.dataset.attendanceSort === attendanceSortKey),
+    attendanceAscending,
+  );
+}
+
+function displayAttendance(attendance) {
+  attendanceSnapshot = attendance;
+  const total = attendance?.total;
+  attendanceResults.hidden = !total;
+  attendanceStatus.hidden = Boolean(total) && !attendance.stale;
+  if (!total) {
+    attendanceStatus.textContent = attendance?.unavailable ? 'Не удалось обновить доходимость. Нет данных.' : 'Нет данных';
+    return;
+  }
+
+  if (attendance.stale) {
+    const stamp = DashboardRuntime.formatDataAsOf(new Date(attendance.asOf));
+    attendanceStatus.textContent = `Не удалось обновить доходимость. ${stamp}.`;
+  }
+  attendanceBreakdown.hidden = total.bookings === 0;
+  document.getElementById('attendance-empty').hidden = total.bookings > 0;
+  if (total.bookings > 0) renderAttendanceRows();
+}
+
+attendanceGrouping.addEventListener('change', () => {
+  attendanceSortKey = 'label';
+  attendanceAscending = true;
+  renderAttendanceRows();
+});
+
+for (const button of attendanceSortButtons) {
+  button.addEventListener('click', () => {
+    const key = button.dataset.attendanceSort;
+    attendanceAscending = key === attendanceSortKey ? !attendanceAscending : key === 'label';
+    attendanceSortKey = key;
+    renderAttendanceRows();
+  });
+}
+
 function debtTariffLabel(tariff) {
   if (tariff === null || tariff === undefined || tariff === '') return 'Не указан';
   return debtTariffLabels.get(tariff) ?? String(tariff);
@@ -174,6 +266,26 @@ function updateDebtSortHeaders() {
   );
 }
 
+function debtTariffSortValue(row) {
+  const amount = Number(row.debt) || 0;
+  if (debtTariffSortKey === 'tariff') {
+    const tariff = row.tariff;
+    if (tariff === null || tariff === undefined || tariff === '') return 99;
+    return Number(tariff) || 99;
+  }
+  if (debtTariffSortKey === 'debt' || debtTariffSortKey === 'share') return amount;
+  if (debtTariffSortKey === 'salonsWithDebt') return Number(row.salonsWithDebt) || 0;
+  return amount;
+}
+
+function updateDebtTariffSortHeaders() {
+  DashboardRuntime.setTableSort(
+    debtTariffSortButtons,
+    debtTariffSortButtons.find(button => button.dataset.debtTariffSort === debtTariffSortKey),
+    debtTariffAscending,
+  );
+}
+
 function displayDebtTariff(debt = debtSnapshot) {
   if (!debtTariffRows) return;
   const rows = Array.isArray(debt?.tariffRows) ? debt.tariffRows : null;
@@ -183,6 +295,7 @@ function displayDebtTariff(debt = debtSnapshot) {
     empty.className = 'table-total';
     empty.innerHTML = '<th scope="row">Всего</th><td>—</td><td>—</td><td>—</td>';
     debtTariffRows.append(empty);
+    updateDebtTariffSortHeaders();
     return;
   }
 
@@ -197,7 +310,16 @@ function displayDebtTariff(debt = debtSnapshot) {
     `<td>${DashboardRuntime.formatShare(total, total)}</td>`,
     `<td>${integer.format(totalSalons)}</td>`,
   ].join('');
-  for (const row of rows) {
+  const sorted = [...rows].sort((a, b) => {
+    const left = debtTariffSortValue(a);
+    const right = debtTariffSortValue(b);
+    if (left === right) {
+      return String(debtTariffLabel(a.tariff)).localeCompare(String(debtTariffLabel(b.tariff)), 'ru')
+        * (debtTariffAscending ? 1 : -1);
+    }
+    return (left < right ? -1 : 1) * (debtTariffAscending ? 1 : -1);
+  });
+  for (const row of sorted) {
     const amount = Number(row.debt) || 0;
     const share = DashboardRuntime.formatShare(amount, total);
     const tr = document.createElement('tr');
@@ -212,6 +334,7 @@ function displayDebtTariff(debt = debtSnapshot) {
 
   fragment.append(totalRow);
   debtTariffRows.replaceChildren(fragment);
+  updateDebtTariffSortHeaders();
 }
 
 function displayDebt(debt = debtSnapshot) {
@@ -280,6 +403,15 @@ debtSortButtons.forEach(button => {
     debtAscending = key === debtSortKey ? !debtAscending : key === 'status';
     debtSortKey = key;
     displayDebt();
+  });
+});
+
+debtTariffSortButtons.forEach(button => {
+  button.addEventListener('click', () => {
+    const key = button.dataset.debtTariffSort;
+    debtTariffAscending = key === debtTariffSortKey ? !debtTariffAscending : key === 'tariff';
+    debtTariffSortKey = key;
+    displayDebtTariff();
   });
 });
 
@@ -617,7 +749,7 @@ window.addEventListener('resize', () => {
   if (debtPoints.length) drawDebtChart();
 });
 
-function displaySnapshot({ snapshot, before, rows, summary, debt }) {
+function displaySnapshot({ snapshot, before, rows, summary, debt, attendance }) {
   const date = new Date(snapshot);
   if (body && template && Array.isArray(rows)) {
     let total = before;
@@ -630,6 +762,7 @@ function displaySnapshot({ snapshot, before, rows, summary, debt }) {
     sortRows();
   }
   if (summary) displaySummary(summary);
+  displayAttendance(attendance);
   displayDebt(debt);
   displayDebtChart(debt);
   const cohortSnapshot = document.getElementById('cohort-snapshot');

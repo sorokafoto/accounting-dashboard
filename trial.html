@@ -115,12 +115,12 @@
           <table class="data-table data-table--metrics" id="c1-month-table" aria-labelledby="c1-title">
             <thead>
               <tr>
-                <th scope="col">Месяц подключения</th>
-                <th scope="col">Подключено</th>
-                <th scope="col">Зрелые ≥30д</th>
-                <th scope="col">Активировались ≤30д</th>
-                <th scope="col">C1 D30</th>
-                <th scope="col">Δ к предыдущей зрелой когорте, п. п.</th>
+                <th scope="col" aria-sort="ascending"><button class="sort-button" type="button" data-c1-sort="month">Месяц подключения<span class="sort-icon" aria-hidden="true">↑</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-c1-sort="connected">Подключено<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-c1-sort="cohort">Зрелые ≥30д<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-c1-sort="activated">Активировались ≤30д<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-c1-sort="rate">C1 D30<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-c1-sort="delta">Δ к предыдущей зрелой когорте, п. п.<span class="sort-icon" aria-hidden="true">↕</span></button></th>
               </tr>
             </thead>
             <tbody id="c1-month-rows"></tbody>
@@ -174,7 +174,11 @@
             <h3 id="entered-from-title">Вошли в trial из</h3>
             <div class="table-scroll">
               <table class="data-table data-table--metrics" aria-labelledby="entered-from-title">
-                <thead><tr><th scope="col">Откуда</th><th scope="col">Переходов</th><th scope="col">Доля переходов</th></tr></thead>
+                <thead><tr>
+                  <th scope="col"><button class="sort-button" type="button" data-flow-table="entered" data-flow-sort="label">Откуда<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  <th scope="col" aria-sort="descending"><button class="sort-button" type="button" data-flow-table="entered" data-flow-sort="count">Переходов<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                  <th scope="col"><button class="sort-button" type="button" data-flow-table="entered" data-flow-sort="share">Доля переходов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                </tr></thead>
                 <tbody id="entered-from-rows"></tbody>
               </table>
             </div>
@@ -183,7 +187,11 @@
             <h3 id="exited-to-title">Ушли из trial в</h3>
             <div class="table-scroll">
               <table class="data-table data-table--metrics" aria-labelledby="exited-to-title">
-                <thead><tr><th scope="col">Куда</th><th scope="col">Переходов</th><th scope="col">Доля переходов</th></tr></thead>
+                <thead><tr>
+                  <th scope="col"><button class="sort-button" type="button" data-flow-table="exited" data-flow-sort="label">Куда<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  <th scope="col" aria-sort="descending"><button class="sort-button" type="button" data-flow-table="exited" data-flow-sort="count">Переходов<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                  <th scope="col"><button class="sort-button" type="button" data-flow-table="exited" data-flow-sort="share">Доля переходов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                </tr></thead>
                 <tbody id="exited-to-rows"></tbody>
               </table>
             </div>

@@ -1,0 +1,1 @@
+/Users/konstantin/.cursor/agents/xlnce.md

@@ -9,6 +9,7 @@ const filterQuoteTheme = document.getElementById('filter-quote-theme');
 const quoteSourceButtons = Array.from(document.querySelectorAll('[data-quote-source]'));
 const themeSortButtons = Array.from(document.querySelectorAll('[data-theme-sort]'));
 const quoteSortButtons = Array.from(document.querySelectorAll('[data-quote-sort]'));
+const comboSortButtons = Array.from(document.querySelectorAll('[data-combo-sort]'));
 const integer = new Intl.NumberFormat('ru-RU');
 const percent = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const collator = new Intl.Collator('ru-RU', { numeric: true, sensitivity: 'base' });
@@ -29,6 +30,8 @@ let quoteSortAscending = true;
 let quoteSourceFilter = '';
 let themeSortColumn = 'totalCount';
 let themeSortAscending = false;
+let comboSortColumn = 'tg';
+let comboSortAscending = false;
 let expandedThemeId = null;
 let expandedComboKey = null;
 
@@ -257,10 +260,31 @@ function comboKey(combo) {
   return `${combo.themeA}+${combo.themeB}`;
 }
 
+function sortedCombinations(combinations) {
+  const direction = comboSortAscending ? 1 : -1;
+  return [...(combinations || [])].map((combo, index) => ({ combo, index })).sort((left, right) => {
+    const a = left.combo;
+    const b = right.combo;
+    let cmp = 0;
+    if (comboSortColumn === 'label') {
+      cmp = collator.compare(`${a.labelA} + ${a.labelB}`, `${b.labelA} + ${b.labelB}`);
+    } else if (comboSortColumn === 'new') {
+      cmp = Number(a.counts?.[SAMPLE_NEW] ?? 0) - Number(b.counts?.[SAMPLE_NEW] ?? 0);
+    } else if (comboSortColumn === 'hist') {
+      cmp = Number(a.counts?.[SAMPLE_HIST] ?? 0) - Number(b.counts?.[SAMPLE_HIST] ?? 0);
+    } else if (comboSortColumn === 'tg') {
+      cmp = Number(a.counts?.[SAMPLE_TG] ?? 0) - Number(b.counts?.[SAMPLE_TG] ?? 0);
+    }
+    if (cmp === 0) cmp = left.index - right.index;
+    return cmp * direction;
+  }).map(row => row.combo);
+}
+
 function renderCombos(view, focusedComboKey) {
   const fragment = document.createDocumentFragment();
   let focusTarget;
-  for (const combo of view.combinations) {
+  updateSortIcons(comboSortButtons, comboSortColumn, comboSortAscending, 'comboSort');
+  for (const combo of sortedCombinations(view.combinations)) {
     const key = comboKey(combo);
     const open = expandedComboKey === key;
     const row = document.createElement('tr');
@@ -472,6 +496,13 @@ function handleThemeSort(event) {
   if (viewData) renderThemes(viewData);
 }
 
+function handleComboSort(event) {
+  const column = event.currentTarget.dataset.comboSort;
+  comboSortAscending = column === comboSortColumn ? !comboSortAscending : column === 'label';
+  comboSortColumn = column;
+  if (viewData) renderCombos(viewData);
+}
+
 function handleQuoteSort(event) {
   const column = event.currentTarget.dataset.quoteSort;
   quoteSortAscending = column === quoteSortColumn ? !quoteSortAscending : true;
@@ -551,6 +582,7 @@ function updateQuoteSourceButtons() {
 }
 
 for (const button of themeSortButtons) button.addEventListener('click', handleThemeSort);
+for (const button of comboSortButtons) button.addEventListener('click', handleComboSort);
 for (const button of quoteSortButtons) button.addEventListener('click', handleQuoteSort);
 for (const button of quoteSourceButtons) button.addEventListener('click', handleQuoteSource);
 filterQuoteTheme.addEventListener('change', renderQuotes);

@@ -160,6 +160,61 @@
       font-size: 0.8125rem;
     }
 
+    .attendance-section,
+    .debt-section {
+      padding: clamp(0.875rem, 3vw, 1.5rem);
+      border: 1px solid var(--rule);
+      border-radius: 0.25rem;
+      background: var(--surface);
+    }
+
+    .attendance-section h2,
+    .debt-section h2 {
+      margin: 0;
+      color: var(--accent);
+      font: 600 1.25rem / 1.3 Georgia, serif;
+    }
+
+    .attendance-note {
+      margin: 0.3rem 0 0;
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+
+    .attendance-grouping {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.35rem 0.65rem;
+      margin-top: 1rem;
+      font-size: 0.875rem;
+      font-weight: 600;
+    }
+
+    .attendance-grouping select {
+      max-width: 100%;
+      padding: 0.4rem 0.55rem;
+      border: 1px solid var(--rule);
+      border-radius: 0.25rem;
+      background: var(--surface);
+      color: var(--ink);
+      font: inherit;
+    }
+
+    .attendance-grouping select:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    #attendance-table { min-width: 44rem; }
+    .attendance-denominator {
+      display: block;
+      color: var(--muted);
+      font-size: 0.8125rem;
+      font-weight: 400;
+      white-space: nowrap;
+    }
+
     #monthly-table { min-width: 55rem; table-layout: fixed; }
     .month-column { width: 17%; }
     .total-column { width: 16%; }
@@ -208,8 +263,6 @@
 
     .debt-section h2 {
       margin: 0 0 0.35rem;
-      color: var(--accent);
-      font: 600 1.125rem / 1.3 Georgia, serif;
     }
 
     .debt-section h3 {
@@ -254,11 +307,8 @@
 
     .debt-chart-block {
       margin-top: 1.25rem;
-      padding: 0.85rem 0.875rem 0.75rem;
-      border: 1px solid var(--rule);
-      border-top: 3px solid var(--accent);
-      background: var(--surface);
-      border-radius: 0.25rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--rule);
     }
 
     .debt-chart-header {
@@ -418,6 +468,7 @@
       <a href="./payment-error.html">payment_error</a>
       <a href="./sync-failed.html">sync_failed</a>
       <a href="./disabled.html">disabled</a>
+      <a href="./balance-credits.html">Начисления на баланс</a>
     </nav>
     <header class="page-header">
       <div>
@@ -462,6 +513,43 @@
       </dl>
     </section>
 
+    <section class="attendance-section" aria-labelledby="attendance-title">
+      <h2 id="attendance-title">Доходимость записей Алики</h2>
+      <p class="attendance-note" id="attendance-status" role="status">Нет данных</p>
+      <div id="attendance-results" hidden>
+        <p class="attendance-note" id="attendance-empty" hidden>За этот период записей Алики нет.</p>
+        <div id="attendance-breakdown" hidden>
+          <div class="attendance-grouping">
+            <label for="attendance-grouping">Группировка</label>
+            <select id="attendance-grouping">
+              <option value="size">Размер салона</option>
+              <option value="price">Уровень цен</option>
+              <option value="status">Текущий статус</option>
+              <option value="tariff">Тариф</option>
+              <option value="crm">CRM</option>
+            </select>
+          </div>
+          <div class="table-scroll" role="region" aria-labelledby="attendance-title" tabindex="0">
+            <table class="data-table data-table--metrics data-table--sticky" id="attendance-table"
+              aria-labelledby="attendance-title">
+              <thead>
+                <tr>
+                  <th scope="col" aria-sort="ascending"><button class="sort-button" type="button" data-attendance-sort="label"><span id="attendance-group-label">Размер салона</span><span class="sort-icon" aria-hidden="true">↑</span></button></th>
+                  <th scope="col"><button class="sort-button" type="button" data-attendance-sort="salons">Салоны с записями<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button class="sort-button" type="button" data-attendance-sort="bookings">Записи<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button class="sort-button" type="button" data-attendance-sort="arrived">Визиты<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button class="sort-button" type="button" data-attendance-sort="cancelled">Отмены<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button class="sort-button" type="button" data-attendance-sort="unresolved">Без финальной отметки<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button class="sort-button" type="button" data-attendance-sort="rate">Доходимость<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                </tr>
+              </thead>
+              <tbody id="attendance-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="debt-section" aria-labelledby="debt-title">
       <h2 id="debt-title">Долг</h2>
       <div class="debt-tables">
@@ -494,10 +582,10 @@
             <table class="data-table data-table--metrics debt-table" aria-labelledby="debt-by-tariff-title">
               <thead>
                 <tr>
-                  <th scope="col">Тариф</th>
-                  <th scope="col">Долг</th>
-                  <th scope="col">Доля долга</th>
-                  <th scope="col">Салонов с долгом</th>
+                  <th scope="col" aria-sort="ascending"><button class="sort-button" type="button" data-debt-tariff-sort="tariff">Тариф<span class="sort-icon" aria-hidden="true">↑</span></button></th>
+                  <th scope="col"><button class="sort-button" type="button" data-debt-tariff-sort="debt">Долг<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button class="sort-button" type="button" data-debt-tariff-sort="share">Доля долга<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button class="sort-button" type="button" data-debt-tariff-sort="salonsWithDebt">Салонов с долгом<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 </tr>
               </thead>
               <tbody id="debt-tariff-rows">

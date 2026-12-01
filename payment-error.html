@@ -14,6 +14,17 @@
       --chart-line: #345778;
       --status: var(--decrease);
     }
+    .trend-metrics { margin-top: 0.65rem; }
+    #combo-canvas { height: 14rem; }
+    #weeks { inset-inline: 4.25rem 0.75rem; }
+    .trend-line { width: 1rem; border-top: 2px solid var(--chart-line); }
+    .trend-line-old { border-top: 2px dashed var(--decrease); }
+    .trend-transitions { margin-top: 0.85rem; }
+    .trend-transitions summary { color: var(--accent); cursor: pointer; }
+    .trend-transitions summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    #flow-breakdown { margin: 0.5rem 0 0; max-width: 36rem; }
+    #flow-breakdown div { display: flex; justify-content: space-between; gap: 0.4rem 1rem; }
+    #flow-breakdown dd { margin: 0; font-variant-numeric: tabular-nums; text-align: end; }
     .salon-table { min-width: 92rem; }
     .salon-col-name { width: 14%; }
     .salon-col-reason { width: 12%; }
@@ -62,6 +73,11 @@
         <section class="panel current" aria-labelledby="kpi-total-label">
           <strong id="current-count">—</strong>
           <span id="kpi-total-label">В payment_error сейчас</span>
+          <span id="current-all-share"></span>
+        </section>
+        <section class="panel current" aria-labelledby="working-share-label">
+          <strong id="current-working-share">—</strong>
+          <span id="working-share-label">Доля среди active + payment_error</span>
         </section>
         <section class="panel current" aria-labelledby="kpi-debt-label">
           <strong id="debt-total">—</strong>
@@ -71,18 +87,23 @@
 
       <section class="panel" aria-labelledby="status-title">
         <div class="flow-header">
-          <h2 id="status-title">Количество салонов в payment_error</h2>
-          <div class="flow-controls" id="status-period" role="group" aria-label="Период количества салонов">
+          <h2 id="status-title">Динамика payment_error</h2>
+          <div class="flow-controls" id="status-period" role="group" aria-label="Период графика">
             <button class="flow-toggle" type="button" data-period="day" aria-pressed="true">По дням</button>
             <button class="flow-toggle" type="button" data-period="week" aria-pressed="false">По неделям</button>
-            <button class="flow-toggle" type="button" data-period="month" aria-pressed="false">По месяцам</button>
           </div>
         </div>
-        <ul class="chart-legend" id="chart-legend" aria-label="Легенда">
-          <li><span class="legend-area" aria-hidden="true"></span>Количество салонов</li>
-          <li><span class="legend-bars" aria-hidden="true"></span><span id="stock-delta-label">Дельта к прошлому дню</span></li>
+        <div class="flow-controls trend-metrics" id="status-metric" role="group" aria-label="Показатель на графике">
+          <button class="flow-toggle" type="button" data-metric="share" aria-pressed="true">Доля</button>
+          <button class="flow-toggle" type="button" data-metric="count" aria-pressed="false">Салоны</button>
+          <button class="flow-toggle" type="button" data-metric="debt" aria-pressed="false">Долг</button>
+        </div>
+        <p class="hint" id="trend-caption"></p>
+        <ul class="chart-legend" id="debt-legend" aria-label="Линии долга" hidden>
+          <li><span class="trend-line" aria-hidden="true"></span>Весь долг</li>
+          <li><span class="trend-line trend-line-old" aria-hidden="true"></span>Долг салонов в статусе от недели</li>
         </ul>
-        <p class="hint" id="chart-empty" hidden>Сохранённых срезов пока нет.</p>
+        <p class="hint" id="chart-empty" hidden>За выбранный период замеров нет.</p>
         <div class="chart-scroll" id="chart" role="region" aria-labelledby="status-title" tabindex="0">
           <div class="combo-frame" id="combo-frame">
             <canvas class="combo-canvas" id="combo-canvas" aria-hidden="true"></canvas>
@@ -90,80 +111,44 @@
             <div class="chart-tooltip" id="chart-tooltip" role="tooltip" hidden>
               <strong id="tooltip-week"></strong>
               <span id="tooltip-count"></span>
-              <span id="tooltip-delta"></span>
               <small id="tooltip-note"></small>
             </div>
           </div>
         </div>
         <p class="week-detail" id="week-detail" role="status"></p>
+        <details class="trend-transitions">
+          <summary>Переходы за выбранный период</summary>
+          <p class="hint" id="flow-period-label"></p>
+          <dl id="flow-breakdown"></dl>
+          <p class="hint" id="flow-note"></p>
+        </details>
       </section>
 
-      <section class="panel" aria-labelledby="flows-title">
-        <div class="flow-header">
-          <h2 id="flows-title">Входы и выходы из payment_error</h2>
-          <div class="flow-controls" id="flow-period" role="group" aria-label="Период переходов">
-            <button class="flow-toggle" type="button" data-period="day" aria-pressed="false">По дням</button>
-            <button class="flow-toggle" type="button" data-period="week" aria-pressed="true">По неделям</button>
-          </div>
-        </div>
-        <p class="hint">Единица — переходы статуса. Выход — в любой статус из payment_error.</p>
-        <p class="hint" id="flows-empty" hidden>Пока нет данных о сменах статуса.</p>
-        <div class="chart-scroll" id="flows-scroll" role="region" aria-labelledby="flows-title" tabindex="0">
-          <div class="flow-grid" id="flow-grid"></div>
-        </div>
-        <div class="mix-grid" id="transition-mix" hidden>
-          <div class="mix-block">
-            <h3 id="entered-from-title">Вошли в payment_error из</h3>
-            <div class="table-scroll">
-              <table class="data-table data-table--metrics" aria-labelledby="entered-from-title">
-                <thead><tr><th scope="col">Откуда</th><th scope="col">Переходов</th><th scope="col">Доля переходов</th></tr></thead>
-                <tbody id="entered-from-rows"></tbody>
-              </table>
-            </div>
-          </div>
-          <div class="mix-block">
-            <h3 id="exited-to-title">Ушли из payment_error в</h3>
-            <div class="table-scroll">
-              <table class="data-table data-table--metrics" aria-labelledby="exited-to-title">
-                <thead><tr><th scope="col">Куда</th><th scope="col">Переходов</th><th scope="col">Доля переходов</th></tr></thead>
-                <tbody id="exited-to-rows"></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-        <p class="hint" id="transition-empty" hidden>За выбранный период переходов в истории статусов нет.</p>
-      </section>
-
-      <section class="panel" aria-labelledby="outcomes-title">
-        <h2 id="outcomes-title">Пути через payment_error</h2>
-        <p class="hint" id="outcomes-empty" hidden>Пока нет закончившихся случаев.</p>
-        <div class="table-scroll" role="region" aria-labelledby="outcomes-title" tabindex="0">
-          <table class="data-table data-table--metrics path-table" id="outcome-table" aria-labelledby="outcomes-title">
-            <colgroup>
-              <col class="path-col-chain">
-              <col class="path-col-count">
-              <col class="path-col-share">
-              <col class="path-col-duration">
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col"><button class="sort-button" type="button" data-outcome-sort="chain">Цепочка<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                <th class="num-cell" scope="col" aria-sort="descending"><button class="sort-button" type="button" data-outcome-sort="episodes">Случаев<span class="sort-icon" aria-hidden="true">↓</span></button></th>
-                <th class="num-cell" scope="col"><button class="sort-button" type="button" data-outcome-sort="share">Доля случаев<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                <th class="num-cell" scope="col"><button class="sort-button" type="button" data-outcome-sort="duration">Типичная длительность<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-              </tr>
-            </thead>
-            <tbody id="outcome-rows"></tbody>
+      <section class="panel" aria-labelledby="payment-age-title">
+        <h2 id="payment-age-title">Срок в статусе и долг</h2>
+        <div class="table-scroll" role="region" aria-labelledby="payment-age-title" tabindex="0">
+          <table class="data-table data-table--metrics" id="payment-age-table" aria-labelledby="payment-age-title">
+            <thead><tr>
+              <th scope="col" aria-sort="ascending"><button class="sort-button" type="button" data-age-sort="label">Срок в статусе<span class="sort-icon" aria-hidden="true">↑</span></button></th>
+              <th scope="col"><button class="sort-button" type="button" data-age-sort="salons">Салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+              <th scope="col"><button class="sort-button" type="button" data-age-sort="debt">Долг, ₽<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+            </tr></thead>
+            <tbody id="payment-age-rows"></tbody>
           </table>
         </div>
       </section>
 
       <section class="panel" aria-labelledby="reasons-title">
-        <h2 id="reasons-title">Причины неуспешных списаний</h2>
+        <h2 id="reasons-title">Почему не прошло списание</h2>
         <p class="hint" id="reasons-empty" hidden>Салонов в этом статусе нет.</p>
         <div class="table-scroll" role="region" aria-labelledby="reasons-title" tabindex="0">
           <table class="data-table data-table--metrics" id="reason-table" aria-labelledby="reasons-title">
-            <thead><tr><th scope="col">Причина</th><th scope="col">Салонов</th><th scope="col">Доля салонов</th><th scope="col">Долг</th></tr></thead>
+            <thead><tr>
+              <th scope="col"><button class="sort-button" type="button" data-reason-sort="label">Причина<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+              <th scope="col" aria-sort="descending"><button class="sort-button" type="button" data-reason-sort="salons">Салонов<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+              <th scope="col"><button class="sort-button" type="button" data-reason-sort="share">Доля салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+              <th scope="col"><button class="sort-button" type="button" data-reason-sort="debt">Долг<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+            </tr></thead>
             <tbody id="reason-rows"></tbody>
           </table>
         </div>
@@ -171,13 +156,17 @@
 
       <section class="panel" aria-labelledby="salons-title">
         <div class="flow-header">
-          <h2 id="salons-title">Салоны в payment_error</h2>
+          <h2 id="salons-title" tabindex="-1">Салоны в payment_error</h2>
           <button class="refresh-control download-control" id="download-salons" title="Вся текущая выборка в порядке сортировки" type="button" disabled>Скачать CSV</button>
         </div>
         <div class="filter-bar" role="group" aria-label="Фильтры списка салонов">
           <div class="filter-field" id="salon-reason-field" hidden>
             <span class="filter-label" id="salon-reason-label">Причина ошибки</span>
             <div class="flow-controls" id="salon-reason-filter" role="group" aria-labelledby="salon-reason-label"></div>
+          </div>
+          <div class="filter-field" id="salon-age-field" hidden>
+            <label for="salon-age-filter">Срок в статусе</label>
+            <select id="salon-age-filter"></select>
           </div>
           <div class="filter-field" id="salon-entry-field" hidden>
             <span class="filter-label" id="salon-entry-label">Число переходов в payment_error за 30 дней</span>
