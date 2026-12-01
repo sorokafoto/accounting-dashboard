@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ru" data-dashboard-mode="static">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Начисления на баланс · Аккаунтинг</title>
+  <link rel="stylesheet" href="./accounting-shared.css">
+  <script src="./auth.js"></script>
+  <script src="./dashboard-runtime.js"></script>
+  <script src="./accounting-status-charts.js"></script>
+  <script type="module" src="./accounting-balance-credits.js"></script>
+  <style>
+    .credits-period { margin-bottom: 1rem; }
+    .kpi-grid .current { --status: var(--accent); }
+    #credits-chart-canvas { height: 15rem; }
+    .credits-points { inset-inline: 5.25rem 1rem; }
+    .credits-operations { min-width: 40rem; }
+    .credits-operations time { white-space: nowrap; }
+    .credits-operations td:last-child { white-space: pre-line; }
+  </style>
+</head>
+<body>
+  <main>
+    <nav class="dash-nav" aria-label="Разделы">
+      <a href="./index.html">Аккаунтинг</a>
+      <span aria-current="page">Начисления на баланс</span>
+    </nav>
+    <header class="page-header">
+      <div>
+        <h1>Начисления на баланс</h1>
+        <p class="snapshot"><time id="credits-snapshot"></time></p>
+      </div>
+      <div>
+        <button class="refresh-control" id="refresh" type="button">Обновить из БД</button>
+        <p class="refresh-status" id="refresh-status" role="status"></p>
+      </div>
+    </header>
+
+    <p id="credits-no-data" class="load-status panel" hidden>Нет данных</p>
+    <div id="credits-report" hidden>
+      <div class="credits-period">
+        <div class="flow-controls" id="credits-period" role="group" aria-label="Период">
+          <button class="flow-toggle" type="button" data-period="days" aria-pressed="true">28 дней</button>
+          <button class="flow-toggle" type="button" data-period="months" aria-pressed="false">12 месяцев</button>
+          <button class="flow-toggle" type="button" data-period="all" aria-pressed="false">Вся история</button>
+        </div>
+        <p class="hint" id="credits-range" role="status"></p>
+      </div>
+      <section class="kpi-grid" aria-label="Итоги за период">
+        <div class="panel current">
+          <strong id="credits-total"></strong><span>Начислено</span>
+        </div>
+        <div class="panel current">
+          <strong id="credits-count"></strong><span>Операций</span>
+        </div>
+        <div class="panel current">
+          <strong id="credits-salons"></strong><span>Салонов</span>
+        </div>
+      </section>
+
+      <section class="panel" id="credits-trend" aria-labelledby="credits-trend-title" hidden>
+        <h2 id="credits-trend-title">Динамика начислений</h2>
+        <div class="chart-scroll" id="credits-chart" role="region" aria-labelledby="credits-trend-title" tabindex="0">
+          <div class="combo-frame" id="credits-chart-frame">
+            <canvas class="combo-canvas" id="credits-chart-canvas" aria-hidden="true"></canvas>
+            <div class="weeks credits-points" id="credits-points"></div>
+            <div class="chart-tooltip" id="credits-chart-tooltip" role="tooltip" hidden>
+              <strong id="credits-tooltip-period"></strong>
+              <span id="credits-tooltip-amount"></span>
+            </div>
+          </div>
+        </div>
+        <p class="hint" id="credits-partial-month" hidden>* Текущий месяц по дату среза.</p>
+        <p class="week-detail" id="credits-chart-detail" role="status"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="credits-operations-title">
+        <h2 id="credits-operations-title">Операции</h2>
+        <p class="hint" id="credits-table-count" role="status"></p>
+        <p class="hint" id="credits-empty" hidden>За этот период начислений нет.</p>
+        <div class="table-scroll" id="credits-table-scroll" role="region" aria-labelledby="credits-operations-title" tabindex="0">
+          <table class="data-table data-table--sticky credits-operations" aria-labelledby="credits-operations-title">
+            <thead>
+              <tr>
+                <th scope="col" aria-sort="descending"><button class="sort-button" type="button" data-credits-sort="processedAt">Дата и время МСК<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-credits-sort="salon">Салон<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col" class="num-cell"><button class="sort-button" type="button" data-credits-sort="amountMinor">Сумма<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-credits-sort="comment">Комментарий<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+              </tr>
+            </thead>
+            <tbody id="credits-rows"></tbody>
+          </table>
+        </div>
+        <nav class="salon-pagination" id="credits-pagination" aria-label="Страницы операций" hidden>
+          <span class="salon-page-info" id="credits-page-info" role="status"></span>
+          <div class="flow-controls">
+            <button class="flow-toggle" id="credits-prev" type="button" aria-controls="credits-rows" disabled>Назад</button>
+            <button class="flow-toggle" id="credits-next" type="button" aria-controls="credits-rows" disabled>Далее</button>
+          </div>
+        </nav>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
