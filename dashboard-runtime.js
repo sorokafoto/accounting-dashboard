@@ -17,7 +17,7 @@
 
   function withoutSalons(section) {
     if (!section) return section;
-    const { salons, ...rest } = section;
+    const { salons, recurringSalons, ...rest } = section;
     return rest;
   }
 

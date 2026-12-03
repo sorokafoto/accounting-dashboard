@@ -22,15 +22,18 @@
     .trend-transitions { margin-top: 0.85rem; }
     .trend-transitions summary { color: var(--accent); cursor: pointer; }
     .trend-transitions summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .payment-recurring summary { color: var(--accent); cursor: pointer; font-weight: 600; }
+    .payment-recurring summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     #flow-breakdown { margin: 0.5rem 0 0; max-width: 36rem; }
     #flow-breakdown div { display: flex; justify-content: space-between; gap: 0.4rem 1rem; }
     #flow-breakdown dd { margin: 0; font-variant-numeric: tabular-nums; text-align: end; }
-    .salon-table { min-width: 92rem; }
+    .salon-table { min-width: 100rem; }
     .salon-col-name { width: 14%; }
     .salon-col-reason { width: 12%; }
     .salon-col-tariff { width: 7%; }
     .salon-col-days { width: 8%; }
     .salon-col-entries { width: 9%; }
+    .salon-col-card { width: 10rem; }
     .salon-col-debt { width: 8%; }
     .salon-col-contact { width: 10%; }
     .salon-col-phone { width: 11%; }
@@ -43,7 +46,7 @@
       line-height: 1.25;
     }
     @media (max-width: 720px) {
-      .salon-table { min-width: 78rem; }
+      .salon-table { min-width: 86rem; }
     }
   </style>
 </head>
@@ -154,11 +157,37 @@
         </div>
       </section>
 
+      <details class="panel payment-recurring">
+        <summary id="recurring-title">Салоны с повторными сбоями оплаты</summary>
+        <p class="hint">Салоны, которые минимум дважды за 30 дней перешли из active в payment_error и вернулись в active.</p>
+        <p class="hint" id="recurring-empty" hidden></p>
+        <div class="table-scroll" id="recurring-scroll" role="region" aria-labelledby="recurring-title" tabindex="0">
+          <table class="data-table data-table--metrics" aria-labelledby="recurring-title">
+            <thead><tr>
+              <th scope="col">Салон и текущий статус</th>
+              <th scope="col">Полных циклов</th>
+              <th scope="col">Из них с нехваткой средств</th>
+              <th scope="col">Типичное время до active</th>
+              <th scope="col">Автосписание</th>
+            </tr></thead>
+            <tbody id="recurring-rows"></tbody>
+          </table>
+        </div>
+        <nav class="salon-pagination" id="recurring-pagination" aria-label="Страницы списка повторных сбоев" hidden>
+          <span id="recurring-page-info" role="status"></span>
+          <div class="flow-controls">
+            <button class="flow-toggle" id="recurring-prev" type="button" aria-controls="recurring-rows" disabled>Назад</button>
+            <button class="flow-toggle" id="recurring-next" type="button" aria-controls="recurring-rows" disabled>Далее</button>
+          </div>
+        </nav>
+      </details>
+
       <section class="panel" aria-labelledby="salons-title">
         <div class="flow-header">
           <h2 id="salons-title" tabindex="-1">Салоны в payment_error</h2>
           <button class="refresh-control download-control" id="download-salons" title="Вся текущая выборка в порядке сортировки" type="button" disabled>Скачать CSV</button>
         </div>
+        <p class="hint">В колонке «Автосписание» показаны привязка карты и наблюдаемые списания за 30 дней. Отдельного переключателя автосписания в доступных данных нет.</p>
         <div class="filter-bar" role="group" aria-label="Фильтры списка салонов">
           <div class="filter-field" id="salon-reason-field" hidden>
             <span class="filter-label" id="salon-reason-label">Причина ошибки</span>
@@ -187,6 +216,7 @@
               <col class="salon-col-tariff">
               <col class="salon-col-days">
               <col class="salon-col-entries">
+              <col class="salon-col-card">
               <col class="salon-col-debt">
               <col class="salon-col-contact">
               <col class="salon-col-phone">
@@ -200,6 +230,7 @@
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="tariff">Тариф<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col" class="num-cell" aria-sort="descending"><button class="sort-button" type="button" data-salon-sort="daysInStatus">Дней в статусе<span class="sort-icon" aria-hidden="true">↓</span></button></th>
                 <th scope="col" class="salon-col-entries num-cell"><button class="sort-button" type="button" data-salon-sort="entries30d" title="Сколько раз салон попадал в payment_error за последние 30 суток до среза. Повторные попытки списания без смены статуса не считаются.">Раз за 30 дней<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-salon-sort="cardEvidence">Автосписание<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="debt">Долг<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col">Контактное лицо</th>
                 <th scope="col">Телефон</th>

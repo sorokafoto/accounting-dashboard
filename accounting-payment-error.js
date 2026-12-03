@@ -18,6 +18,7 @@ const reasonSortButtons = Array.from(document.querySelectorAll('[data-reason-sor
 let reasonSortColumn = 'salons';
 let reasonSortAscending = false;
 let reasonSnapshot = { reasons: [], total: 0 };
+let recurringPage = 1;
 const ageSortButtons = Array.from(document.querySelectorAll('[data-age-sort]'));
 let ageSortColumn = 'label';
 let ageSortAscending = true;
@@ -75,6 +76,11 @@ const phoneSources = new Map([
   ['lead_main', 'Основной контакт (ОП)'],
   ['organization', 'Общий телефон салона'],
 ]);
+const cardEvidenceLabels = {
+  charged: 'Было списание',
+  linked: 'Есть привязка',
+  no_link: 'Нет действующей привязки',
+};
 let selectedStatus;
 let hoveredStatus;
 let statusPoints = [];
@@ -408,6 +414,55 @@ function salonName(salon) {
   return salon.name || salon.organizationId;
 }
 
+function cardEvidenceLabel(evidence) {
+  return cardEvidenceLabels[evidence] ?? 'Нет данных';
+}
+
+function cardEvidenceCell(evidence) {
+  const cell = document.createElement('td');
+  cell.textContent = cardEvidenceLabel(evidence);
+  if (evidence === 'charged') cell.title = 'Успешное списание с привязанной карты за 30 дней без связанной ссылки на оплату в БД.';
+  if (evidence === 'linked') cell.title = 'Привязка карты есть. Успешное списание без связанной ссылки за 30 дней не подтверждено.';
+  return cell;
+}
+
+function formatCycleDuration(seconds) {
+  if (!Number.isFinite(seconds)) return '—';
+  if (seconds < 3600) return 'Меньше часа';
+  if (seconds < 86400) return `${decimal.format(seconds / 3600)} ч`;
+  return `${decimal.format(seconds / 86400)} дн.`;
+}
+
+function renderRecurringSalons() {
+  const salons = statusData.recurringSalons;
+  const total = salons?.length ?? 0;
+  document.getElementById('recurring-title').textContent = Array.isArray(salons)
+    ? `Салоны с повторными сбоями оплаты · ${integer.format(total)}`
+    : 'Салоны с повторными сбоями оплаты';
+  const empty = document.getElementById('recurring-empty');
+  empty.hidden = total > 0;
+  empty.textContent = Array.isArray(salons)
+    ? 'За последние 30 дней таких салонов нет.'
+    : 'В сохранённом срезе этих данных ещё нет.';
+  document.getElementById('recurring-scroll').hidden = total === 0;
+  const { page, start, end } = DashboardRuntime.renderTablePage(total, recurringPage, salonsPerPage, 'recurring');
+  recurringPage = page;
+  const rows = (salons ?? []).slice(start, end).map(salon => {
+    const row = document.createElement('tr');
+    const name = document.createElement('th');
+    name.scope = 'row';
+    name.textContent = salonName(salon);
+    appendSalonDetail(name, [salon.city, statusLabel(salon.status)].filter(Boolean).join(' · '));
+    row.append(name);
+    row.insertCell().textContent = integer.format(salon.cycles);
+    row.insertCell().textContent = integer.format(salon.insufficientFunds);
+    row.insertCell().textContent = formatCycleDuration(salon.medianSeconds);
+    row.append(cardEvidenceCell(salon.cardEvidence));
+    return row;
+  });
+  document.getElementById('recurring-rows').replaceChildren(...rows);
+}
+
 function formatSalonPhone(phone) {
   const digits = phone?.replace(/[\s().-]/g, '');
   const local = digits?.match(/^(?:\+?7|8)(\d{3})(\d{3})(\d{2})(\d{2})$/);
@@ -601,6 +656,7 @@ function sortedSalons(salons) {
     tariff: salon => salon.tariff,
     daysInStatus: salon => salon.daysInStatus,
     entries30d,
+    cardEvidence: salon => cardEvidenceLabel(salon.cardEvidence),
     debt: salon => salon.debt,
   }[salonSortColumn];
   const direction = salonSortAscending ? 1 : -1;
@@ -774,7 +830,7 @@ function renderSalons() {
     const organizationId = document.createElement('td');
     organizationId.className = 'org-id';
     organizationId.textContent = salon.organizationId ?? '—';
-    row.append(name, reason, tariff, days, entries, debt, contact, phone, address, organizationId);
+    row.append(name, reason, tariff, days, entries, cardEvidenceCell(salon.cardEvidence), debt, contact, phone, address, organizationId);
     rows.append(row);
   }
   salonRows.replaceChildren(rows);
@@ -801,7 +857,7 @@ function handleSalonsDownload() {
   const salons = filteredSalons();
   const headers = [
     'Салон', 'Город', 'Причина ошибки', 'Тариф', 'Дней в статусе', 'Раз за 30 дней',
-    'Группа', 'Качество истории', 'Долг, ₽', 'Контактное лицо', 'Телефон',
+    'Группа', 'Качество истории', 'Автосписание', 'Долг, ₽', 'Контактное лицо', 'Телефон',
     'Источник телефона', 'Адрес', 'organization_id',
   ];
   const lines = [headers.map(header => csvCell(header)).join(';')];
@@ -811,7 +867,7 @@ function handleSalonsDownload() {
       csvCell(tariffLabel(salon.tariff)), csvCell(salon.daysInStatus),
       csvCell(entries30d(salon)),
       csvCell(hasEntryHistoryFields(salon) ? entryGroupLabels.get(salon.entryGroup) : ''),
-      csvCell(historyQualityLabel(salon)), csvCell(salon.debt),
+      csvCell(historyQualityLabel(salon)), csvCell(cardEvidenceLabel(salon.cardEvidence)), csvCell(salon.debt),
       csvCell(salon.contactName), csvCell(formatSalonPhone(salon.phone).label, true),
       csvCell(phoneSources.get(salon.phoneSource)), csvCell(salon.address), csvCell(salon.organizationId),
     ].join(';'));
@@ -851,6 +907,7 @@ function displayReport(data) {
   renderStatus();
   renderAges(bands);
   renderReasons(paymentError.reasons, total);
+  renderRecurringSalons();
   entryHistoryAvailable = salons.length === 0 || salons.every(hasEntryHistoryFields);
   if (!entryHistoryAvailable) salonEntryFilter = null;
   salonSnapshot = { salons, date };
@@ -876,6 +933,14 @@ async function refreshReport(useCache = false) {
 }
 
 refresh.addEventListener('click', () => refreshReport());
+document.getElementById('recurring-prev').addEventListener('click', () => {
+  recurringPage--;
+  renderRecurringSalons();
+});
+document.getElementById('recurring-next').addEventListener('click', () => {
+  recurringPage++;
+  renderRecurringSalons();
+});
 downloadSalons.addEventListener('click', handleSalonsDownload);
 salonReasonFilterGroup.addEventListener('click', handleSalonReasonFilter);
 salonEntryFilterGroup.addEventListener('click', handleSalonEntryFilter);
