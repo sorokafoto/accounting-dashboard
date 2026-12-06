@@ -10,7 +10,6 @@ const refresh = document.getElementById('refresh');
 const refreshStatus = document.getElementById('refresh-status');
 const report = document.getElementById('report');
 const statusList = document.getElementById('weeks');
-const statusDetail = document.getElementById('week-detail');
 const chart = document.getElementById('chart');
 const chartFrame = document.getElementById('combo-frame');
 const canvas = document.getElementById('combo-canvas');
@@ -81,7 +80,7 @@ const reasonLabels = new Map([
   ['exhausted', 'Исчерпаны попытки списания'],
   ['unclassified_decline', 'Провайдер не указал причину'],
   ['no_linked_decline', 'Не найдена связанная неуспешная попытка'],
-  ['tie', 'Поровну'],
+  ['tie', 'Несколько причин'],
 ]);
 const tariffLabels = new Map([
   [1, '~300 ₽'],
@@ -228,14 +227,63 @@ function statusValue(point) {
   return Number.isFinite(point.count) && point.workingBase > 0 ? 100 * point.count / point.workingBase : null;
 }
 
-function describeStatus(point) {
+function previousCalendarSample(point) {
+  if (!point?.day) return null;
+  const previous = calendarDate(point.day);
+  previous.setUTCDate(previous.getUTCDate() - 1);
+  const key = previous.toISOString().slice(0, 10);
+  return dailySamples.find(sample => sample.day === key) ?? null;
+}
+
+function formatCountDelta(change) {
+  return signed.format(change).replace('-', '−');
+}
+
+function formatDebtDelta(change) {
+  const sign = change > 0 ? '+' : change < 0 ? '−' : '';
+  return `${sign}${money.format(Math.abs(change))} ₽`;
+}
+
+function formatShareDelta(change) {
+  const sign = change > 0 ? '+' : change < 0 ? '−' : '';
+  return `${sign}${decimal.format(Math.abs(change))} п.п.`;
+}
+
+function statusTooltipLines(point) {
   const value = statusValue(point);
-  if (value === null) return 'За этот период замера нет.';
-  if (statusMetric === 'count') return `В payment_error · ${integer.format(value)}`;
-  if (statusMetric === 'debt') {
-    return `Весь долг · ${formatDebt(value)}. Долг старше семи дней · ${formatDebt(point.oldDebt)}`;
+  if (value === null) return { primary: 'За этот период замера нет.', secondary: '' };
+  const previous = previousCalendarSample(point);
+  if (statusMetric === 'count') {
+    const delta = previous && Number.isFinite(previous.count) ? value - previous.count : null;
+    const suffix = Number.isFinite(delta) ? ` (${formatCountDelta(delta)})` : '';
+    return { primary: `В payment_error · ${integer.format(value)}${suffix}`, secondary: '' };
   }
-  return shareWithCounts(point.count, point.workingBase);
+  if (statusMetric === 'debt') {
+    const debtDelta = previous && Number.isFinite(previous.debt) ? value - previous.debt : null;
+    const debtSuffix = Number.isFinite(debtDelta) ? ` (${formatDebtDelta(debtDelta)})` : '';
+    let secondary = '';
+    if (point.oldDebt != null) {
+      const oldDelta = previous && Number.isFinite(previous.oldDebt)
+        ? point.oldDebt - previous.oldDebt : null;
+      const oldSuffix = Number.isFinite(oldDelta) ? ` (${formatDebtDelta(oldDelta)})` : '';
+      secondary = `Долг старше семи дней · ${formatDebt(point.oldDebt)}${oldSuffix}`;
+    }
+    return {
+      primary: `Весь долг · ${formatDebt(value)}${debtSuffix}`,
+      secondary,
+    };
+  }
+  const share = shareWithCounts(point.count, point.workingBase);
+  const previousShare = previous && Number.isFinite(previous.count) && previous.workingBase > 0
+    ? 100 * previous.count / previous.workingBase : null;
+  const shareDelta = previousShare !== null ? value - previousShare : null;
+  const suffix = Number.isFinite(shareDelta) ? ` (${formatShareDelta(shareDelta)})` : '';
+  return { primary: `${share}${suffix}`, secondary: '' };
+}
+
+function describeStatus(point) {
+  const { primary, secondary } = statusTooltipLines(point);
+  return secondary ? `${primary}. ${secondary}` : primary;
 }
 
 function axisCeiling(maximum) {
@@ -389,10 +437,12 @@ function drawChart() {
 
 function showTooltip(control, point) {
   hoveredStatus = point.key;
+  const { primary, secondary } = statusTooltipLines(point);
   document.getElementById('tooltip-week').textContent = statusRange(point.key);
-  document.getElementById('tooltip-count').textContent = describeStatus(point);
-  document.getElementById('tooltip-note').textContent = point.snapshot && statusValue(point) !== null
-    ? DashboardRuntime.formatDataAsOf(new Date(point.snapshot)) : '';
+  document.getElementById('tooltip-count').textContent = primary;
+  const extra = document.getElementById('tooltip-extra');
+  extra.textContent = secondary;
+  extra.hidden = !secondary;
   tooltip.hidden = false;
   const left = statusList.offsetLeft + control.offsetLeft + (control.offsetWidth - tooltip.offsetWidth) / 2;
   const min = chart.scrollLeft + 6;
@@ -413,7 +463,6 @@ function selectStatus(point) {
   for (const control of statusList.children) {
     control.setAttribute('aria-pressed', String(control.dataset.period === selectedStatus));
   }
-  statusDetail.textContent = `${statusRange(point.key)} · ${describeStatus(point)}`;
   drawChart();
 }
 
@@ -421,7 +470,6 @@ function renderStatus() {
   statusPoints = statusSeries();
   const observed = statusPoints.filter(point => statusValue(point) !== null);
   chart.hidden = !observed.length;
-  statusDetail.hidden = chart.hidden;
   document.getElementById('debt-legend').hidden = statusMetric !== 'debt' || chart.hidden;
   document.getElementById('chart-empty').hidden = !chart.hidden;
   const metricCaption = {

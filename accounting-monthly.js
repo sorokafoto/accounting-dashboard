@@ -60,6 +60,7 @@ const debtStatusOrder = {
 };
 const debtStatusKeys = ['active', 'trial', 'payment_error', 'sync_failed', 'disabled'];
 const debtPeriodLabels = {
+  day: { delta: 'К прошлому дню' },
   week: { delta: 'К прошлой неделе' },
   month: { delta: 'К прошлому месяцу' },
 };
@@ -428,10 +429,16 @@ function debtAmount(byStatus) {
 }
 
 function debtSeries() {
-  return debtSnapshot?.[debtPeriod === 'week' ? 'weeks' : 'months'] ?? [];
+  if (debtPeriod === 'day') return debtSnapshot?.days ?? [];
+  if (debtPeriod === 'week') return debtSnapshot?.weeks ?? [];
+  return debtSnapshot?.months ?? [];
 }
 
 function debtPeriodRange(point) {
+  if (debtPeriod === 'day') {
+    return weekDay.format(new Date(`${point.day}T00:00:00Z`))
+      + (point.current ? ' (сегодня)' : '');
+  }
   if (debtPeriod === 'week') {
     const start = new Date(`${point.week}T00:00:00Z`);
     const end = new Date(start);
@@ -674,7 +681,8 @@ function renderDebtChart() {
     return;
   }
 
-  debtChartFrame.style.minWidth = `${Math.max(440, debtPoints.length * 52 + 104)}px`;
+  const columnWidth = debtPeriod === 'day' ? 36 : 52;
+  debtChartFrame.style.minWidth = `${Math.max(440, debtPoints.length * columnWidth + 104)}px`;
   const selected = debtPoints.find(point => point[debtPeriod] === debtSelectedPoint)
     ?? debtPoints.find(point => point.amount !== null && point.current)
     ?? debtPoints.filter(point => point.amount !== null).at(-1);
@@ -707,7 +715,7 @@ function renderDebtChart() {
 }
 
 function displayDebtChart(debt = debtSnapshot) {
-  if (debt && (Array.isArray(debt.weeks) || Array.isArray(debt.months))) {
+  if (debt && (Array.isArray(debt.days) || Array.isArray(debt.weeks) || Array.isArray(debt.months))) {
     debtSnapshot = { ...debtSnapshot, ...debt };
   }
   updateDebtFilterButtons();

@@ -116,11 +116,10 @@
             <div class="chart-tooltip" id="chart-tooltip" role="tooltip" hidden>
               <strong id="tooltip-week"></strong>
               <span id="tooltip-count"></span>
-              <small id="tooltip-note"></small>
+              <span id="tooltip-extra" hidden></span>
             </div>
           </div>
         </div>
-        <p class="week-detail" id="week-detail" role="status"></p>
       </section>
 
       <section class="panel" aria-labelledby="flows-title">
@@ -283,7 +282,6 @@
           <h2 id="salons-title" tabindex="-1">Салоны</h2>
           <button class="refresh-control download-control" id="download-salons" title="Вся текущая выборка в порядке сортировки" type="button" disabled>Скачать CSV</button>
         </div>
-        <p class="hint">База: текущий payment_error и салоны с двумя и более полными циклами active → payment_error → active за 30 дней.</p>
         <div class="filter-bar" role="group" aria-label="Фильтры списка салонов">
           <div class="filter-field" id="salon-status-field" hidden>
             <span class="filter-label" id="salon-status-label">Статус</span>

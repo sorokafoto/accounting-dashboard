@@ -8,7 +8,6 @@ const refresh = document.getElementById('refresh');
 const refreshStatus = document.getElementById('refresh-status');
 const report = document.getElementById('report');
 const statusList = document.getElementById('weeks');
-const statusDetail = document.getElementById('week-detail');
 const chart = document.getElementById('chart');
 const chartFrame = document.getElementById('combo-frame');
 const canvas = document.getElementById('combo-canvas');
@@ -289,7 +288,6 @@ function renderStatus() {
   statusPoints = statusSeries() ?? [];
   document.getElementById('stock-delta-label').textContent = statusLabels[statusPeriod].legend;
   chart.hidden = !statusPoints.some(week => week.count !== null);
-  statusDetail.hidden = chart.hidden;
   document.getElementById('chart-legend').hidden = chart.hidden;
   document.getElementById('chart-empty').hidden = !chart.hidden;
   const step = statusPeriod === 'day' ? 44 : 52;
@@ -324,7 +322,6 @@ function selectStatus(week) {
   for (const control of statusList.children) {
     control.setAttribute('aria-pressed', String(control.dataset.period === selectedStatus));
   }
-  statusDetail.textContent = describeStatus(week);
   drawChart();
 }
 
