@@ -6,18 +6,29 @@
   --muted: #4d5b55;
   --rule: #dde3dc;
   --accent: #225246;
+  --accent-hover: #163d33;
   --increase: #17643f;
   --decrease: #a52a3d;
   --pending: #f6f7f4;
   --delta-neutral: #646b66;
   --chart-line: #345778;
   --status: var(--decrease);
+  --status-active: #2f6b4f;
+  --status-trial: #987018;
+  --status-disabled: #68737a;
+  --status-sync-failed: #6b5890;
+  --status-payment-error: var(--decrease);
+  --outcome-has-visit: var(--status-active);
+  --outcome-no-visit: #b45309;
+  --outcome-partial-unknown: #a16207;
+  --outcome-no-bookings: #64748b;
+  --outcome-insufficient: #94a3b8;
 }
 
 body { margin: 0; background: var(--page); color: var(--ink); font: 1rem / 1.5 "Avenir Next", "Segoe UI", sans-serif; }
 main { max-width: 65rem; margin-inline: auto; padding: clamp(1.75rem, 6vw, 4rem) clamp(0.75rem, 4vw, 2rem); }
 a { color: var(--accent); text-underline-offset: 0.2em; }
-:is(a, button, [tabindex], .chart-scroll, .table-scroll):focus-visible {
+:is(a, button, summary, [tabindex], .chart-scroll, .table-scroll):focus-visible {
   outline: 2px solid var(--accent); outline-offset: 3px;
 }
 [hidden] { display: none !important; }
@@ -59,7 +70,8 @@ h1 { margin: 0; color: var(--accent); font: 600 clamp(1.75rem, 4.8vw, 3rem) / 1.
   background: var(--accent); color: var(--surface);
   font: 600 0.875rem / 1.4 "Avenir Next", "Segoe UI", sans-serif; cursor: pointer;
 }
-.refresh-control:hover:not(:disabled) { background: #163d33; }
+a.refresh-control { color: var(--surface); text-decoration: none; }
+.refresh-control:hover:not(:disabled) { background: var(--accent-hover); }
 .refresh-control:disabled { cursor: progress; }
 .refresh-status, .load-status { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.8125rem; }
 .refresh-status:empty, .load-status:empty { display: none; }
@@ -200,6 +212,7 @@ button.row-action:disabled { color: var(--muted); cursor: default; text-decorati
 .mix-grid { display: grid; gap: 1.25rem; margin-top: 0.85rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
 .mix-block { min-width: 0; }
 .mix-block h3 { margin: 0; font-size: 0.9375rem; font-weight: 600; }
+.mix-block h4 { margin: 0.85rem 0 0; font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
 
 .table-scroll {
   min-width: 0; margin-top: 0.85rem; overflow-x: auto;

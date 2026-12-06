@@ -12,8 +12,8 @@
   <script src="./accounting-disabled.js" defer></script>
   <style>
     :root {
-      --chart-line: #68737a;
-      --status: #68737a;
+      --chart-line: var(--status-disabled);
+      --status: var(--status-disabled);
     }
     .salon-table { min-width: 110rem; }
     .salon-col-name { width: 12%; }
@@ -208,7 +208,7 @@
               <table class="data-table data-table--metrics" id="aging-table" aria-labelledby="aging-title">
                 <thead>
                   <tr>
-                    <th scope="col" aria-sort="ascending"><button class="sort-button" type="button" data-mix-table="aging" data-mix-sort="label">Срок<span class="sort-icon" aria-hidden="true">↑</span></button></th>
+                    <th scope="col" aria-sort="ascending"><button class="sort-button" type="button" data-mix-table="aging" data-mix-sort="label">Дней в статусе<span class="sort-icon" aria-hidden="true">↑</span></button></th>
                     <th scope="col"><button class="sort-button" type="button" data-mix-table="aging" data-mix-sort="salons">Салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                     <th scope="col"><button class="sort-button" type="button" data-mix-table="aging" data-mix-sort="share">Доля салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                   </tr>
@@ -238,7 +238,7 @@
               <table class="data-table data-table--metrics" id="origins-table" aria-labelledby="origins-title">
                 <thead>
                   <tr>
-                    <th scope="col"><button class="sort-button" type="button" data-mix-table="origins" data-mix-sort="label">Откуда<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                    <th scope="col"><button class="sort-button" type="button" data-mix-table="origins" data-mix-sort="label">Предыдущий статус<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                     <th scope="col" aria-sort="descending"><button class="sort-button" type="button" data-mix-table="origins" data-mix-sort="salons">Салонов<span class="sort-icon" aria-hidden="true">↓</span></button></th>
                     <th scope="col"><button class="sort-button" type="button" data-mix-table="origins" data-mix-sort="share">Доля салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                   </tr>

@@ -1833,9 +1833,9 @@ function handleSalonsDownload() {
   const { date } = salonSnapshot;
   const salons = listedSalons();
   const headers = [
-    'Салон', 'Город', 'CRM', 'CRM id', 'Тариф', 'Сотрудники', 'Дней в active',
+    'Салон', 'Город', 'CRM', 'CRM id', 'Тариф', 'Сотрудников', 'Дней в active',
     'Дней с подключения', 'Специализация', 'Исход', 'Записи Алики', 'Визиты Алики',
-    'Визиты салона 28д', 'Цена по прайсу', 'Выручка 28д', 'Success 28д',
+    'Визиты салона 28д', 'Цена по прайсу', 'Оплаты за 28 дней', 'Число оплат за 28 дней',
     'Выручка всё время', 'Success всё время', 'Долг', 'Адрес', 'organization_id', 'Точек в сети',
   ];
   const lines = [headers.map(header => csvCell(header)).join(';')];

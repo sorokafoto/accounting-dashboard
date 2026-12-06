@@ -9,87 +9,18 @@
   <script src="./dashboard-runtime.js"></script>
   <script src="./accounting-monthly.js" defer></script>
   <style>
-    :root {
-      color-scheme: light;
-      --page: #f5f5ef;
-      --surface: #fff;
-      --ink: #172521;
-      --muted: #4d5b55;
-      --rule: #dde3dc;
-      --accent: #225246;
-      --increase: #17643f;
-      --decrease: #a52a3d;
-      --delta-neutral: #646b66;
-      --pending: #f6f7f4;
-    }
-
-    body {
-      margin: 0;
-      background: var(--page);
-      color: var(--ink);
-      font: 1rem / 1.5 "Avenir Next", "Segoe UI", sans-serif;
-    }
-
-    main {
-      max-width: 65rem;
-      margin-inline: auto;
-      padding: clamp(1.75rem, 6vw, 4rem) clamp(0.75rem, 4vw, 2rem);
-    }
-
-    h1 {
-      margin: 0;
-      color: var(--accent);
-      font: 600 clamp(1.75rem, 4.8vw, 3rem) / 1.12 Georgia, serif;
-      letter-spacing: -0.025em;
-      text-wrap: balance;
-    }
-
-    .snapshot {
-      margin: 0.7rem 0 1.5rem;
-      color: var(--muted);
-      font-size: 0.875rem;
-    }
-
-    .page-header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 0 1.5rem;
-      margin: 0;
-    }
+    h1 { text-wrap: balance; }
 
     .refresh-tools {
       display: flex;
       flex-direction: column;
       align-items: flex-end;
-      margin: 0.35rem 0 1rem;
     }
 
-    .refresh-control {
-      padding: 0.65rem 1rem;
-      border: 1px solid var(--accent);
-      border-radius: 0.35rem;
-      background: var(--accent);
-      color: var(--surface);
-      font: 600 0.875rem / 1.4 "Avenir Next", "Segoe UI", sans-serif;
-      text-decoration: none;
-      cursor: pointer;
-    }
-
-    .refresh-control:hover:not(:disabled) { background: #163d33; }
-    .refresh-control:disabled { cursor: progress; }
-
-    .refresh-status {
+    .refresh-tools .refresh-status {
       max-width: 28ch;
-      margin: 0.35rem 0 0;
-      color: var(--muted);
-      font-size: 0.8125rem;
       text-align: right;
     }
-
-    .refresh-status:empty { display: none; }
-    .refresh-status[data-error] { color: var(--decrease); }
 
     .summary-grid {
       display: grid;
@@ -108,11 +39,11 @@
       break-inside: avoid;
     }
 
-    .summary-card[data-status="active"] { --status-color: var(--increase); }
-    .summary-card[data-status="trial"] { --status-color: #987018; }
-    .summary-card[data-status="disabled"] { --status-color: #68737a; }
-    .summary-card[data-status="payment_error"] { --status-color: var(--decrease); }
-    .summary-card[data-status="sync_failed"] { --status-color: #6b5890; }
+    .summary-card[data-status="active"] { --status-color: var(--status-active); }
+    .summary-card[data-status="trial"] { --status-color: var(--status-trial); }
+    .summary-card[data-status="disabled"] { --status-color: var(--status-disabled); }
+    .summary-card[data-status="payment_error"] { --status-color: var(--status-payment-error); }
+    .summary-card[data-status="sync_failed"] { --status-color: var(--status-sync-failed); }
 
     .summary-card:has(.summary-detail) { position: relative; }
     .summary-card:has(.summary-detail:hover) { background: var(--pending); }
@@ -160,52 +91,6 @@
       font-size: 0.8125rem;
     }
 
-    .attendance-section,
-    .debt-section {
-      padding: clamp(0.875rem, 3vw, 1.5rem);
-      border: 1px solid var(--rule);
-      border-radius: 0.25rem;
-      background: var(--surface);
-    }
-
-    .attendance-section h2,
-    .debt-section h2 {
-      margin: 0;
-      color: var(--accent);
-      font: 600 1.25rem / 1.3 Georgia, serif;
-    }
-
-    .attendance-note {
-      margin: 0.3rem 0 0;
-      color: var(--muted);
-      font-size: 0.875rem;
-    }
-
-    .attendance-grouping {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.35rem 0.65rem;
-      margin-top: 1rem;
-      font-size: 0.875rem;
-      font-weight: 600;
-    }
-
-    .attendance-grouping select {
-      max-width: 100%;
-      padding: 0.4rem 0.55rem;
-      border: 1px solid var(--rule);
-      border-radius: 0.25rem;
-      background: var(--surface);
-      color: var(--ink);
-      font: inherit;
-    }
-
-    .attendance-grouping select:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
-
     #attendance-table { min-width: 44rem; }
     .attendance-denominator {
       display: block;
@@ -234,18 +119,10 @@
       font-weight: 400;
     }
 
-    .delta.increase {
-      color: var(--increase);
-    }
+    .delta.increase { color: var(--increase); }
+    .delta.decrease { color: var(--decrease); }
 
-    .delta.decrease {
-      color: var(--decrease);
-    }
-
-    .conversion-value {
-      position: relative;
-    }
-
+    .conversion-value { position: relative; }
     .conversion-value sup {
       position: absolute;
       inset-inline-start: calc(100% + 0.12em);
@@ -253,22 +130,13 @@
       font-size: 0.6875em;
     }
 
-    .pending {
-      background: var(--pending);
-    }
-
-    .debt-section {
-      margin: 1.5rem 0 0;
-    }
-
-    .debt-section h2 {
-      margin: 0 0 0.35rem;
-    }
+    .pending { background: var(--pending); }
 
     .debt-section h3 {
       margin: 0 0 0.35rem;
       color: var(--ink);
-      font: 600 0.9375rem / 1.3 Georgia, serif;
+      font-size: 0.9375rem;
+      font-weight: 600;
     }
 
     .debt-tables {
@@ -282,12 +150,6 @@
       .debt-tables { grid-template-columns: 1fr; }
     }
 
-    .debt-hint {
-      margin: 0 0 0.75rem;
-      color: var(--muted);
-      font-size: 0.875rem;
-    }
-
     .monthly-scroll, .debt-tables .table-scroll { margin-top: 0; }
     .debt-table { min-width: 22rem; table-layout: fixed; }
 
@@ -296,14 +158,7 @@
       text-decoration: none;
     }
 
-    .debt-status-link:hover {
-      text-decoration: underline;
-    }
-
-    .debt-status-link:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
+    .debt-status-link:hover { text-decoration: underline; }
 
     .debt-chart-block {
       margin-top: 1.25rem;
@@ -311,41 +166,10 @@
       border-top: 1px solid var(--rule);
     }
 
-    .debt-chart-header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 0.75rem 1rem;
-    }
-
-    .debt-chart-header h3 {
+    .debt-chart-block .flow-header h3 {
       margin: 0;
-      color: var(--accent);
-      font: 600 1rem / 1.3 Georgia, serif;
-    }
-
-    .flow-controls {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.25rem;
-    }
-
-    .flow-toggle {
-      padding: 0.35rem 0.65rem;
-      border: 1px solid var(--rule);
-      border-radius: 0.25rem;
-      background: var(--surface);
-      color: var(--ink);
-      font: inherit;
-      font-size: 0.8125rem;
-      cursor: pointer;
-    }
-
-    .flow-toggle[aria-pressed="true"] {
-      border-color: var(--accent);
-      background: var(--accent);
-      color: var(--surface);
+      font-size: 1rem;
+      font-weight: 600;
     }
 
     .debt-status-filters {
@@ -355,72 +179,33 @@
       margin-top: 0.75rem;
     }
 
-    .debt-status-filters .flow-toggle[data-status="active"][aria-pressed="true"] { --accent: var(--increase); border-color: var(--increase); background: var(--increase); }
-    .debt-status-filters .flow-toggle[data-status="trial"][aria-pressed="true"] { --accent: #987018; border-color: #987018; background: #987018; }
-    .debt-status-filters .flow-toggle[data-status="payment_error"][aria-pressed="true"] { --accent: var(--decrease); border-color: var(--decrease); background: var(--decrease); }
-    .debt-status-filters .flow-toggle[data-status="sync_failed"][aria-pressed="true"] { --accent: #6b5890; border-color: #6b5890; background: #6b5890; }
-    .debt-status-filters .flow-toggle[data-status="disabled"][aria-pressed="true"] { --accent: #68737a; border-color: #68737a; background: #68737a; }
+    .debt-status-filters .flow-toggle[data-status="active"][aria-pressed="true"] { --accent: var(--status-active); }
+    .debt-status-filters .flow-toggle[data-status="trial"][aria-pressed="true"] { --accent: var(--status-trial); }
+    .debt-status-filters .flow-toggle[data-status="payment_error"][aria-pressed="true"] { --accent: var(--status-payment-error); }
+    .debt-status-filters .flow-toggle[data-status="sync_failed"][aria-pressed="true"] { --accent: var(--status-sync-failed); }
+    .debt-status-filters .flow-toggle[data-status="disabled"][aria-pressed="true"] { --accent: var(--status-disabled); }
 
-    .debt-chart-scroll {
-      margin-top: 0.65rem;
-      overflow-x: auto;
-    }
-
-    .debt-combo-frame {
-      position: relative;
+    #debt-combo-frame {
       --chart-line: var(--accent);
       min-width: 28rem;
     }
 
-    .debt-combo-canvas {
-      display: block;
-      width: 100%;
-      height: 16rem;
-    }
+    #debt-combo-canvas { height: 16rem; }
 
-    .debt-chart-points {
-      position: absolute;
-      inset: 0 3.25rem 1.65rem;
-      display: grid;
-      grid-auto-flow: column;
-      grid-auto-columns: 1fr;
-    }
-
-    .debt-chart-point {
-      padding: 0;
-      border: 0;
-      border-radius: 0.2rem;
-      background: transparent;
-      cursor: pointer;
-    }
-
-    .debt-chart-point[aria-pressed="true"] {
+    #debt-chart .week[aria-pressed="true"] {
       background: color-mix(in srgb, var(--pending) 80%, transparent);
     }
 
-    .debt-chart-tooltip {
-      position: absolute;
-      top: 0.5rem;
+    #debt-chart-tooltip {
       z-index: 2;
       max-width: 18rem;
-      padding: 0.55rem 0.7rem;
-      border: 1px solid var(--rule);
-      border-radius: 0.25rem;
-      background: var(--surface);
-      box-shadow: 0 0.35rem 1rem rgb(23 37 33 / 12%);
-      font-size: 0.8125rem;
       line-height: 1.35;
     }
 
-    .debt-chart-tooltip strong { display: block; margin-bottom: 0.2rem; }
-    .debt-chart-tooltip span, .debt-chart-tooltip small { display: block; color: var(--muted); }
-    .debt-chart-tooltip small { margin-top: 0.25rem; font-size: 0.75rem; }
-
-    .debt-chart-detail {
-      margin: 0.55rem 0 0;
-      color: var(--muted);
-      font-size: 0.875rem;
-    }
+    #debt-chart-tooltip strong { display: block; margin-bottom: 0.2rem; }
+    #debt-chart-tooltip span,
+    #debt-chart-tooltip small { display: block; color: var(--muted); }
+    #debt-chart-tooltip small { margin-top: 0.25rem; font-size: 0.75rem; }
 
     .notes {
       max-width: 72ch;
@@ -429,9 +214,7 @@
       font-size: 0.875rem;
     }
 
-    .notes p {
-      margin: 0.5rem 0 0;
-    }
+    .notes p { margin: 0.5rem 0 0; }
 
     @media screen and (max-width: 59rem) {
       .summary-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -440,11 +223,11 @@
     @media screen and (max-width: 36rem) {
       .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .refresh-tools { align-items: flex-start; }
-      .refresh-status { text-align: left; }
+      .refresh-tools .refresh-status { text-align: left; }
     }
 
     @media print {
-      body { background: #fff; }
+      body { background: var(--surface); }
       main { max-width: none; padding: 0; }
       .refresh-tools, .sort-icon { display: none; }
       .summary-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -512,21 +295,23 @@
       </dl>
     </section>
 
-    <section class="attendance-section" aria-labelledby="attendance-title">
+    <section class="panel" aria-labelledby="attendance-title">
       <h2 id="attendance-title">Доходимость записей Алики</h2>
-      <p class="attendance-note" id="attendance-status" role="status">Нет данных</p>
+      <p class="hint" id="attendance-status" role="status">Нет данных</p>
       <div id="attendance-results" hidden>
-        <p class="attendance-note" id="attendance-empty" hidden>За этот период записей Алики нет.</p>
+        <p class="hint" id="attendance-empty" hidden>За этот период записей Алики нет.</p>
         <div id="attendance-breakdown" hidden>
-          <div class="attendance-grouping">
-            <label for="attendance-grouping">Группировка</label>
-            <select id="attendance-grouping">
-              <option value="size">Размер салона</option>
-              <option value="price">Уровень цен</option>
-              <option value="status">Текущий статус</option>
-              <option value="tariff">Тариф</option>
-              <option value="crm">CRM</option>
-            </select>
+          <div class="filter-bar">
+            <div class="filter-field">
+              <label for="attendance-grouping">Группировка</label>
+              <select id="attendance-grouping">
+                <option value="size">Размер салона</option>
+                <option value="price">Уровень цен</option>
+                <option value="status">Текущий статус</option>
+                <option value="tariff">Тариф</option>
+                <option value="crm">CRM</option>
+              </select>
+            </div>
           </div>
           <div class="table-scroll" role="region" aria-labelledby="attendance-title" tabindex="0">
             <table class="data-table data-table--metrics data-table--sticky" id="attendance-table"
@@ -549,7 +334,7 @@
       </div>
     </section>
 
-    <section class="debt-section" aria-labelledby="debt-title">
+    <section class="panel debt-section" aria-labelledby="debt-title">
       <h2 id="debt-title">Долг</h2>
       <div class="debt-tables">
         <div>
@@ -601,7 +386,7 @@
       </div>
 
       <div class="debt-chart-block" aria-labelledby="debt-chart-title">
-        <div class="debt-chart-header">
+        <div class="flow-header">
           <h3 id="debt-chart-title">Изменение долга</h3>
           <div class="flow-controls" id="debt-period" role="group" aria-label="Период графика долга">
             <button class="flow-toggle" type="button" data-period="week" aria-pressed="false">По неделям</button>
@@ -616,12 +401,12 @@
           <button class="flow-toggle" type="button" data-status="sync_failed" aria-pressed="true">sync_failed</button>
           <button class="flow-toggle" type="button" data-status="disabled" aria-pressed="true">disabled</button>
         </div>
-        <p class="debt-hint" id="debt-chart-empty" hidden>Не удалось построить оценку и нет сохранённых срезов.</p>
-        <div class="debt-chart-scroll" id="debt-chart" role="region" aria-labelledby="debt-chart-title" tabindex="0">
-          <div class="debt-combo-frame" id="debt-combo-frame">
-            <canvas class="debt-combo-canvas" id="debt-combo-canvas" aria-hidden="true"></canvas>
-            <div class="debt-chart-points" id="debt-chart-points"></div>
-            <div class="debt-chart-tooltip" id="debt-chart-tooltip" role="tooltip" hidden>
+        <p class="hint" id="debt-chart-empty" hidden>Не удалось построить оценку и нет сохранённых срезов.</p>
+        <div class="chart-scroll" id="debt-chart" role="region" aria-labelledby="debt-chart-title" tabindex="0">
+          <div class="combo-frame" id="debt-combo-frame">
+            <canvas class="combo-canvas" id="debt-combo-canvas" aria-hidden="true"></canvas>
+            <div class="weeks" id="debt-chart-points"></div>
+            <div class="chart-tooltip" id="debt-chart-tooltip" role="tooltip" hidden>
               <strong id="debt-tooltip-period"></strong>
               <span id="debt-tooltip-amount"></span>
               <span id="debt-tooltip-delta"></span>
@@ -629,7 +414,7 @@
             </div>
           </div>
         </div>
-        <p class="debt-chart-detail" id="debt-chart-detail" role="status"></p>
+        <p class="week-detail" id="debt-chart-detail" role="status"></p>
       </div>
     </section>
 

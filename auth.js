@@ -147,7 +147,7 @@
       #dashboard-auth-gate {
         position: fixed; inset: 0; z-index: 9999;
         display: grid; place-items: center;
-        background: #f5f5ef; color: #172521;
+        background: var(--page); color: var(--ink);
         font: 1rem / 1.5 "Avenir Next", "Segoe UI", sans-serif;
         padding: 1.5rem;
       }
@@ -155,32 +155,32 @@
       #dashboard-auth-gate form {
         width: min(24rem, 100%);
         padding: 1.5rem;
-        border: 1px solid #dde3dc;
+        border: 1px solid var(--rule);
         border-radius: 0.5rem;
-        background: #fff;
+        background: var(--surface);
       }
       #dashboard-auth-gate h1 {
         margin: 0 0 0.5rem;
-        color: #225246;
+        color: var(--accent);
         font: 600 1.5rem / 1.2 Georgia, serif;
       }
-      #dashboard-auth-gate p { margin: 0 0 1rem; color: #4d5b55; font-size: 0.875rem; }
+      #dashboard-auth-gate p { margin: 0 0 1rem; color: var(--muted); font-size: 0.875rem; }
       #dashboard-auth-gate label { display: block; margin-bottom: 0.35rem; font-size: 0.875rem; }
       #dashboard-auth-gate input {
         width: 100%; box-sizing: border-box;
         margin-bottom: 0.75rem; padding: 0.65rem 0.75rem;
-        border: 1px solid #dde3dc; border-radius: 0.35rem;
+        border: 1px solid var(--rule); border-radius: 0.35rem;
         font: inherit;
       }
       #dashboard-auth-gate button {
         width: 100%; padding: 0.7rem 1rem;
-        border: 1px solid #225246; border-radius: 0.35rem;
-        background: #225246; color: #fff;
+        border: 1px solid var(--accent); border-radius: 0.35rem;
+        background: var(--accent); color: var(--surface);
         font: 600 0.875rem / 1.4 "Avenir Next", "Segoe UI", sans-serif;
         cursor: pointer;
       }
       #dashboard-auth-gate button:disabled { cursor: progress; opacity: 0.8; }
-      #dashboard-auth-error { min-height: 1.25rem; margin: 0.5rem 0 0; color: #a52a3d; font-size: 0.8125rem; }
+      #dashboard-auth-error { min-height: 1.25rem; margin: 0.5rem 0 0; color: var(--decrease); font-size: 0.8125rem; }
     `;
     document.head.append(style);
   }

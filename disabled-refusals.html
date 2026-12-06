@@ -9,7 +9,7 @@
   <script src="./dashboard-runtime.js"></script>
   <script src="./accounting-disabled-refusals.js" defer></script>
   <style>
-    :root { --status: #68737a; }
+    :root { --status: var(--status-disabled); }
     .page-header { display: block; }
 
     .themes-table { min-width: 56rem; }
@@ -65,7 +65,7 @@
     }
     .example-list li:first-child { border-top: 0; padding-top: 0; }
     .example-list .example-source,
-    .example-list .example-meta {
+    .example-meta {
       color: var(--muted);
       font-size: 0.75rem;
     }
@@ -84,6 +84,7 @@
     }
     .example-themes { font-size: 0.8125rem; }
     .example-empty { margin: 0; color: var(--muted); font-size: 0.875rem; text-align: left; }
+    .example-heading { margin: 0.5rem 0 0.25rem; font-weight: 600; }
 
     .quotes-table { min-width: 52rem; }
     .col-subject { width: 16%; }

@@ -11,8 +11,8 @@
   <script src="./accounting-active.js" defer></script>
   <style>
     :root {
-      --chart-line: #2f6b4f;
-      --status: #2f6b4f;
+      --chart-line: var(--status-active);
+      --status: var(--status-active);
     }
     .salon-table { min-width: 103rem; }
     .salon-col-name { width: 14%; }
@@ -34,36 +34,22 @@
     .mix-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .slice-filters {
-      display: flex; flex-wrap: wrap; gap: 0.65rem 1rem; align-items: end;
-      margin: 0;
-    }
-    .panel > .slice-filters { margin: 0 0 0.85rem; }
-    .slice-filters label {
-      display: grid; gap: 0.2rem; font-size: 0.8125rem; color: var(--muted);
-    }
-    .slice-filters select {
-      min-width: 9rem; padding: 0.35rem 0.5rem; border: 1px solid var(--rule);
-      border-radius: 0.25rem; background: var(--surface); color: var(--ink); font: inherit;
-    }
+    .flow-header .filter-bar { margin: 0; }
     .outcome-mini-track {
       display: flex; width: min(100%, 8.5rem); height: 0.7rem; overflow: hidden;
       border: 1px solid var(--rule); background: var(--pending);
     }
     .outcome-mini-seg { min-width: 0; height: 100%; }
-    .outcome-mini-seg[data-outcome="has_visit"] { background: #2f6b4f; }
-    .outcome-mini-seg[data-outcome="known_no_visit"] { background: #b45309; }
-    .outcome-mini-seg[data-outcome="partial_unknown"] { background: #a16207; }
-    .outcome-mini-seg[data-outcome="no_bookings_covered"] { background: #64748b; }
-    .outcome-mini-seg[data-outcome="insufficient"] { background: #94a3b8; }
+    .outcome-mini-seg[data-outcome="has_visit"] { background: var(--outcome-has-visit); }
+    .outcome-mini-seg[data-outcome="known_no_visit"] { background: var(--outcome-no-visit); }
+    .outcome-mini-seg[data-outcome="partial_unknown"] { background: var(--outcome-partial-unknown); }
+    .outcome-mini-seg[data-outcome="no_bookings_covered"] { background: var(--outcome-no-bookings); }
+    .outcome-mini-seg[data-outcome="insufficient"] { background: var(--outcome-insufficient); }
     .specialty-outcome-expand {
       display: inline-flex; align-items: center; gap: 0.45rem;
       min-height: 2.25rem; min-width: 2.25rem;
       padding: 0.25rem 0.15rem; border: 0; background: transparent; color: inherit;
       font: inherit; cursor: pointer; touch-action: manipulation;
-    }
-    .specialty-outcome-expand:focus-visible {
-      outline: 2px solid var(--accent); outline-offset: 2px;
     }
     @media (max-width: 40rem) {
       .outcome-mini-track { width: min(100%, 5.5rem); }
@@ -91,7 +77,7 @@
     }
     .volume-share-fill {
       display: block; height: 100%; width: 0;
-      background: #2f6b4f;
+      background: var(--status);
     }
     .volume-share-fill.is-muted { background: var(--muted); }
     .specialty-parent-row .specialty-toggle {
@@ -147,7 +133,7 @@
         </section>
         <section class="panel current" aria-labelledby="kpi-revenue28-label">
           <strong id="revenue-28">—</strong>
-          <span id="kpi-revenue28-label">Выручка Алики · 28 дней</span>
+          <span id="kpi-revenue28-label">Оплаты за 28 дней</span>
         </section>
         <section class="panel current" aria-labelledby="kpi-revenue-all-label">
           <strong id="revenue-all">—</strong>
@@ -359,12 +345,13 @@
       <section class="panel" aria-labelledby="price-title">
         <div class="flow-header">
           <h2 id="price-title">Цены в прайсе и визиты Алики</h2>
-          <div class="slice-filters">
-            <label id="price-specialty-wrap">Направление
+          <div class="filter-bar" id="price-specialty-wrap">
+            <div class="filter-field">
+              <label for="slice-price-specialty">Направление</label>
               <select id="slice-price-specialty" aria-label="Фильтр направления для цен">
                 <option value="">Все</option>
               </select>
-            </label>
+            </div>
           </div>
         </div>
         <div class="table-scroll" role="region" aria-labelledby="price-title" tabindex="0">
@@ -381,7 +368,7 @@
                   <button class="sort-button" type="button" data-price-sort="share">Доля салонов<span class="sort-icon" aria-hidden="true">↕</span></button>
                 </th>
                 <th scope="col" class="num-cell">
-                  <button class="sort-button" type="button" data-price-sort="visitShare">Доля с визитом Алики<span class="sort-icon" aria-hidden="true">↕</span></button>
+                  <button class="sort-button" type="button" data-price-sort="visitShare">Доля с визитом<span class="sort-icon" aria-hidden="true">↕</span></button>
                 </th>
               </tr>
             </thead>
@@ -400,7 +387,7 @@
               <table class="data-table data-table--metrics" id="top-revenue-table" aria-labelledby="top-revenue-title">
                 <thead><tr>
                   <th scope="col"><button class="sort-button" type="button" data-top-table="revenue" data-top-sort="name">Салон<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                  <th scope="col" class="num-cell" aria-sort="descending"><button class="sort-button" type="button" data-top-table="revenue" data-top-sort="revenue">Выручка 28д<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                  <th scope="col" class="num-cell" aria-sort="descending"><button class="sort-button" type="button" data-top-table="revenue" data-top-sort="revenue">Оплаты за 28 дней<span class="sort-icon" aria-hidden="true">↓</span></button></th>
                   <th scope="col" class="num-cell"><button class="sort-button" type="button" data-top-table="revenue" data-top-sort="pays">Оплат<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 </tr></thead>
                 <tbody id="top-revenue-rows"></tbody>
@@ -414,7 +401,7 @@
                 <thead><tr>
                   <th scope="col"><button class="sort-button" type="button" data-top-table="pays" data-top-sort="name">Салон<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                   <th scope="col" class="num-cell" aria-sort="descending"><button class="sort-button" type="button" data-top-table="pays" data-top-sort="pays">Оплат<span class="sort-icon" aria-hidden="true">↓</span></button></th>
-                  <th scope="col" class="num-cell"><button class="sort-button" type="button" data-top-table="pays" data-top-sort="revenue">Выручка 28д<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                  <th scope="col" class="num-cell"><button class="sort-button" type="button" data-top-table="pays" data-top-sort="revenue">Оплаты за 28 дней<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 </tr></thead>
                 <tbody id="top-pays-rows"></tbody>
               </table>
@@ -450,7 +437,7 @@
                     <th scope="col"><button class="sort-button" type="button" data-mix-table="tariff" data-mix-sort="label">Тариф<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                     <th scope="col" aria-sort="descending"><button class="sort-button" type="button" data-mix-table="tariff" data-mix-sort="salons">Салонов<span class="sort-icon" aria-hidden="true">↓</span></button></th>
                     <th scope="col"><button class="sort-button" type="button" data-mix-table="tariff" data-mix-sort="share">Доля салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                    <th scope="col"><button class="sort-button" type="button" data-mix-table="tariff" data-mix-sort="revenue">Выручка 28д<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                    <th scope="col"><button class="sort-button" type="button" data-mix-table="tariff" data-mix-sort="revenue">Оплаты за 28 дней<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                   </tr>
                 </thead>
                 <tbody id="tariff-rows"></tbody>
@@ -466,7 +453,7 @@
                     <th scope="col"><button class="sort-button" type="button" data-mix-table="crm" data-mix-sort="label">CRM<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                     <th scope="col" aria-sort="descending"><button class="sort-button" type="button" data-mix-table="crm" data-mix-sort="salons">Салонов<span class="sort-icon" aria-hidden="true">↓</span></button></th>
                     <th scope="col"><button class="sort-button" type="button" data-mix-table="crm" data-mix-sort="share">Доля салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                    <th scope="col"><button class="sort-button" type="button" data-mix-table="crm" data-mix-sort="revenue">Выручка 28д<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                    <th scope="col"><button class="sort-button" type="button" data-mix-table="crm" data-mix-sort="revenue">Оплаты за 28 дней<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                   </tr>
                 </thead>
                 <tbody id="crm-rows"></tbody>
@@ -482,7 +469,7 @@
                     <th scope="col" aria-sort="ascending"><button class="sort-button" type="button" data-mix-table="staff" data-mix-sort="label">Диапазон<span class="sort-icon" aria-hidden="true">↑</span></button></th>
                     <th scope="col"><button class="sort-button" type="button" data-mix-table="staff" data-mix-sort="salons">Салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                     <th scope="col"><button class="sort-button" type="button" data-mix-table="staff" data-mix-sort="share">Доля салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                    <th scope="col"><button class="sort-button" type="button" data-mix-table="staff" data-mix-sort="revenue">Выручка 28д<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                    <th scope="col"><button class="sort-button" type="button" data-mix-table="staff" data-mix-sort="revenue">Оплаты за 28 дней<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                   </tr>
                 </thead>
                 <tbody id="staff-rows"></tbody>
@@ -514,7 +501,7 @@
                     <th scope="col"><button class="sort-button" type="button" data-mix-table="city" data-mix-sort="label">Город<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                     <th scope="col" aria-sort="descending"><button class="sort-button" type="button" data-mix-table="city" data-mix-sort="salons">Салонов<span class="sort-icon" aria-hidden="true">↓</span></button></th>
                     <th scope="col"><button class="sort-button" type="button" data-mix-table="city" data-mix-sort="share">Доля салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                    <th scope="col"><button class="sort-button" type="button" data-mix-table="city" data-mix-sort="revenue">Выручка 28д<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                    <th scope="col"><button class="sort-button" type="button" data-mix-table="city" data-mix-sort="revenue">Оплаты за 28 дней<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                   </tr>
                 </thead>
                 <tbody id="city-rows"></tbody>
@@ -554,11 +541,11 @@
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="name">Салон<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="crm">CRM<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="tariff">Тариф<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="employees">Сотрудники<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="employees">Сотрудников<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="branchPointCount">Точек в сети<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="daysInStatus">Дней в active<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                <th scope="col" class="num-cell" aria-sort="descending"><button class="sort-button" type="button" data-salon-sort="revenue">Оплатил Алике · 28д<span class="sort-icon" aria-hidden="true">↓</span></button></th>
-                <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="successPays">Число оплат · 28д<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col" class="num-cell" aria-sort="descending"><button class="sort-button" type="button" data-salon-sort="revenue">Оплаты за 28 дней<span class="sort-icon" aria-hidden="true">↓</span></button></th>
+                <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="successPays">Число оплат за 28 дней<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="debt">Долг<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col">organization_id</th>
               </tr>

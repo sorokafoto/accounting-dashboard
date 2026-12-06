@@ -17,7 +17,13 @@
 
   function withoutSalons(section) {
     if (!section) return section;
-    const { salons, recurringSalons, ...rest } = section;
+    const { salons, recurringSalons, cycleCounts, ...rest } = section;
+    if (Array.isArray(rest.journalDays)) {
+      rest.journalDays = rest.journalDays.map(day => {
+        const { enteredTransitions, exitedTransitions, ...row } = day;
+        return row;
+      });
+    }
     return rest;
   }
 

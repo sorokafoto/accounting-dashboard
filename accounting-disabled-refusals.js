@@ -328,8 +328,7 @@ function renderCombos(view, focusedComboKey) {
       for (const sample of view.samples) {
         const bag = combo.examplesBySample?.[sample.id];
         const heading = document.createElement('p');
-        heading.style.fontWeight = '600';
-        heading.style.margin = '0.5rem 0 0.25rem';
+        heading.className = 'example-heading';
         heading.textContent = `${sample.label}: ${integer.format(bag?.count ?? 0)}`;
         cell.append(heading);
         if ((bag?.count ?? 0) > 0 && !(bag?.examples?.length)) {
@@ -423,8 +422,6 @@ function renderQuotes() {
     if (item.crmLabel) {
       const crm = document.createElement('div');
       crm.className = 'example-meta';
-      crm.style.color = 'var(--muted)';
-      crm.style.fontSize = '0.75rem';
       crm.textContent = `Метка менеджера: ${item.crmLabel}`;
       theme.append(crm);
     }
@@ -434,8 +431,7 @@ function renderQuotes() {
     source.textContent = exampleSourceLine(item);
     if (item.outcomeLabel) {
       const outcome = document.createElement('div');
-      outcome.style.color = 'var(--muted)';
-      outcome.style.fontSize = '0.75rem';
+      outcome.className = 'example-meta';
       outcome.textContent = `Исход: ${item.outcomeLabel}`;
       source.append(outcome);
     }

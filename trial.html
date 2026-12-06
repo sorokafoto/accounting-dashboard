@@ -11,8 +11,8 @@
   <script src="./accounting-trial.js" defer></script>
   <style>
     :root {
-      --chart-line: #987018;
-      --status: #987018;
+      --chart-line: var(--status-trial);
+      --status: var(--status-trial);
     }
     #c1-kpi {
       gap: 0.5rem;
@@ -234,7 +234,7 @@
               <table class="data-table data-table--metrics" id="aging-table" aria-labelledby="aging-title">
                 <thead>
                   <tr>
-                    <th scope="col" aria-sort="ascending"><button class="sort-button" type="button" data-mix-table="aging" data-mix-sort="label">Срок<span class="sort-icon" aria-hidden="true">↑</span></button></th>
+                    <th scope="col" aria-sort="ascending"><button class="sort-button" type="button" data-mix-table="aging" data-mix-sort="label">Дней в статусе<span class="sort-icon" aria-hidden="true">↑</span></button></th>
                     <th scope="col"><button class="sort-button" type="button" data-mix-table="aging" data-mix-sort="salons">Салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                     <th scope="col"><button class="sort-button" type="button" data-mix-table="aging" data-mix-sort="share">Доля салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                   </tr>

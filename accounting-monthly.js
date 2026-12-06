@@ -682,7 +682,7 @@ function renderDebtChart() {
   const buttons = debtPoints.map(point => {
     const control = document.createElement('button');
     control.type = 'button';
-    control.className = 'debt-chart-point';
+    control.className = 'week';
     control.dataset.period = point[debtPeriod];
     control.setAttribute('aria-label', describeDebtPoint(point));
     control.setAttribute('aria-pressed', point === selected ? 'true' : 'false');
