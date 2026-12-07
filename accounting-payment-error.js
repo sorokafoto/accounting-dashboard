@@ -3,7 +3,8 @@
 const { csvCell } = DashboardRuntime;
 
 const {
-  statusLabel, flowBuckets, sortBreakdownRows, mountStatusTrend,
+  statusLabel, flowBuckets, sortBreakdownRows, fillClickableBreakdownRows, transitionsForFlow,
+  mountStatusTrend,
 } = AccountingStatusCharts;
 
 const refresh = document.getElementById('refresh');
@@ -192,67 +193,12 @@ function updateFlowSortIndicators() {
   }
 }
 
-function fillFlowBreakdown(tbody, rows, total, side) {
-  if (!tbody) return;
-  if (!rows.length || !total) {
-    const row = document.createElement('tr');
-    const cell = row.insertCell();
-    cell.colSpan = 3;
-    cell.className = 'table-empty';
-    cell.textContent = total ? 'Нет разбивки по статусам.' : 'Нет переходов за выбранный период.';
-    tbody.replaceChildren(row);
-    return;
-  }
-  const items = rows.map(row => {
-    const tr = document.createElement('tr');
-    tr.className = 'table-action-row';
-    if (transitionFilter.side === side && transitionFilter.status === row.status) {
-      tr.dataset.selected = 'true';
-    }
-    const heading = document.createElement('th');
-    heading.scope = 'row';
-    heading.textContent = statusLabel(row.status);
-    const count = document.createElement('td');
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'row-action';
-    button.textContent = integer.format(row.count);
-    button.setAttribute('aria-label', `${integer.format(row.count)}. Показать салоны`);
-    button.addEventListener('click', () => {
-      if (transitionFilter.side === side && transitionFilter.status === row.status) {
-        transitionFilter = { side: null, status: null };
-      } else {
-        transitionFilter = { side, status: row.status };
-        transitionLists.open = true;
-      }
-      const periods = flowBuckets(journalDays, flowPeriod);
-      const selected = periods.find(flow => flow.key === selectedFlow) ?? periods.at(-1);
-      if (selected) renderTransitionBreakdown(selected);
-    });
-    count.append(button);
-    const share = document.createElement('td');
-    share.textContent = DashboardRuntime.formatShare(row.count, total);
-    tr.append(heading, count, share);
-    return tr;
-  });
-  const totalRow = document.createElement('tr');
-  totalRow.className = 'table-total';
-  const totalHeading = document.createElement('th');
-  totalHeading.scope = 'row';
-  totalHeading.textContent = 'Всего';
-  totalRow.append(totalHeading);
-  totalRow.insertCell().textContent = integer.format(total);
-  totalRow.insertCell().textContent = DashboardRuntime.formatShare(total, total);
-  tbody.replaceChildren(...items, totalRow);
-}
-
-function transitionsForFlow(flow) {
-  if (!flow) return { entered: [], exited: [] };
-  const days = journalDays.filter(day => flow.days?.includes(day.day) || day.day === flow.key || day.week === flow.key);
-  return {
-    entered: days.flatMap(day => day.enteredTransitions || []),
-    exited: days.flatMap(day => day.exitedTransitions || []),
-  };
+function onTransitionFilterSelect(side, status) {
+  transitionFilter = side && status ? { side, status } : { side: null, status: null };
+  if (side && status) transitionLists.open = true;
+  const periods = flowBuckets(journalDays, flowPeriod);
+  const selected = periods.find(flow => flow.key === selectedFlow) ?? periods.at(-1);
+  if (selected) renderTransitionBreakdown(selected);
 }
 
 function sortTransitionRows(rows, state) {
@@ -358,21 +304,21 @@ function renderTransitionBreakdown(flow) {
   const hasData = entered + exited > 0;
   transitionMix.hidden = !hasData;
   transitionEmpty.hidden = hasData;
-  fillFlowBreakdown(
+  fillClickableBreakdownRows(
     enteredFromRows,
     sortBreakdownRows(enteredFrom, flowSortState.entered),
     entered,
-    'entered',
+    { side: 'entered', selected: transitionFilter, onSelect: onTransitionFilterSelect },
   );
-  fillFlowBreakdown(
+  fillClickableBreakdownRows(
     exitedToRows,
     sortBreakdownRows(exitedTo, flowSortState.exited),
     exited,
-    'exited',
+    { side: 'exited', selected: transitionFilter, onSelect: onTransitionFilterSelect },
   );
   updateFlowSortIndicators();
 
-  const lists = transitionsForFlow(flow);
+  const lists = transitionsForFlow(journalDays, flow);
   let enteredRows = lists.entered;
   let exitedRows = lists.exited;
   if (transitionFilter.side === 'entered' && transitionFilter.status) {

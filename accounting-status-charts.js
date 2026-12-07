@@ -93,6 +93,74 @@
     tbody.replaceChildren(...items, totalRow);
   }
 
+  /**
+   * Разбивка потоков с кликабельным числом (фильтр списков салонов).
+   * onSelect(side, status|null) — повторный клик по выбранному сбрасывает фильтр.
+   */
+  function fillClickableBreakdownRows(tbody, rows, total, {
+    side,
+    selected = { side: null, status: null },
+    onSelect,
+    labelFor = row => statusLabel(row.status),
+  } = {}) {
+    if (!tbody) return;
+    if (!rows.length || !total) {
+      const row = document.createElement('tr');
+      const cell = row.insertCell();
+      cell.colSpan = 3;
+      cell.className = 'table-empty';
+      cell.textContent = total ? 'Нет разбивки по статусам.' : 'Нет переходов за выбранный период.';
+      tbody.replaceChildren(row);
+      return;
+    }
+    const items = rows.map(row => {
+      const tr = document.createElement('tr');
+      tr.className = 'table-action-row';
+      if (selected.side === side && selected.status === row.status) {
+        tr.dataset.selected = 'true';
+      }
+      const heading = document.createElement('th');
+      heading.scope = 'row';
+      heading.textContent = labelFor(row);
+      const count = document.createElement('td');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'row-action';
+      button.textContent = integer.format(row.count);
+      button.setAttribute('aria-label', `${integer.format(row.count)}. Показать салоны`);
+      button.addEventListener('click', () => {
+        if (typeof onSelect !== 'function') return;
+        if (selected.side === side && selected.status === row.status) onSelect(null, null);
+        else onSelect(side, row.status);
+      });
+      count.append(button);
+      const share = document.createElement('td');
+      share.textContent = global.DashboardRuntime.formatShare(row.count, total);
+      tr.append(heading, count, share);
+      return tr;
+    });
+    const totalRow = document.createElement('tr');
+    totalRow.className = 'table-total';
+    const totalHeading = document.createElement('th');
+    totalHeading.scope = 'row';
+    totalHeading.textContent = 'Всего';
+    totalRow.append(totalHeading);
+    totalRow.insertCell().textContent = integer.format(total);
+    totalRow.insertCell().textContent = global.DashboardRuntime.formatShare(total, total);
+    tbody.replaceChildren(...items, totalRow);
+  }
+
+  function transitionsForFlow(journalDays, flow) {
+    if (!flow) return { entered: [], exited: [] };
+    const days = (journalDays || []).filter(
+      day => flow.days?.includes(day.day) || day.day === flow.key || day.week === flow.key,
+    );
+    return {
+      entered: days.flatMap(day => day.enteredTransitions || []),
+      exited: days.flatMap(day => day.exitedTransitions || []),
+    };
+  }
+
   function flowBuckets(days, period) {
     if (period === 'day') {
       return days.map(day => ({
@@ -781,6 +849,8 @@
     aggregateBreakdown,
     sortBreakdownRows,
     fillBreakdownRows,
+    fillClickableBreakdownRows,
+    transitionsForFlow,
     flowBuckets,
     winbackBuckets,
     filterDaysByRange,

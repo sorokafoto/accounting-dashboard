@@ -216,6 +216,14 @@ h2 { margin: 0; color: var(--ink); font-size: 1.25rem; font-weight: 600; }
 button.row-action { border: 0; padding: 0; background: transparent; cursor: pointer; }
 button.row-action:disabled { color: var(--muted); cursor: default; text-decoration: none; }
 .table-action-row .row-action + .row-action { margin-inline-start: 0.65rem; }
+#transition-lists { margin-top: 0.85rem; }
+#transition-lists > summary {
+  color: var(--accent); cursor: pointer; font-weight: 600;
+}
+#transition-lists-body { display: grid; gap: 1.25rem; margin-top: 0.85rem; }
+.salon-col-day { width: 7%; }
+.salon-col-peer { width: 9%; }
+.salon-col-status { width: 9%; }
 .filter-field select,
 .filter-field input {
   min-height: 2rem;

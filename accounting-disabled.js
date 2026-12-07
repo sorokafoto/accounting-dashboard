@@ -3,8 +3,8 @@
 const { csvCell } = DashboardRuntime;
 
 const {
-  statusLabel: originLabel, flowBuckets, sortBreakdownRows, fillBreakdownRows, mountStatusTrend,
-  axisCeiling, traceSegments,
+  statusLabel: originLabel, flowBuckets, sortBreakdownRows, fillClickableBreakdownRows,
+  transitionsForFlow, mountStatusTrend, axisCeiling, traceSegments,
 } = AccountingStatusCharts;
 
 const refresh = document.getElementById('refresh');
@@ -41,13 +41,23 @@ const flowGrid = document.getElementById('flow-grid');
 const flowScroll = document.getElementById('flows-scroll');
 const transitionMix = document.getElementById('transition-mix');
 const transitionEmpty = document.getElementById('transition-empty');
+const transitionLists = document.getElementById('transition-lists');
+const transitionFilterNote = document.getElementById('transition-filter-note');
 const enteredFromRows = document.getElementById('entered-from-rows');
 const exitedToRows = document.getElementById('exited-to-rows');
+const enteredTransitionRows = document.getElementById('entered-transition-rows');
+const exitedTransitionRows = document.getElementById('exited-transition-rows');
 const flowSortButtons = Array.from(document.querySelectorAll('[data-flow-sort]'));
+const transitionSortButtons = Array.from(document.querySelectorAll('[data-transition-sort]'));
 const flowSortState = {
   entered: { column: 'count', ascending: false },
   exited: { column: 'count', ascending: false },
 };
+const transitionSortState = {
+  entered: { column: 'name', ascending: true },
+  exited: { column: 'name', ascending: true },
+};
+let transitionFilter = { side: null, status: null };
 const outcomeRows = document.getElementById('outcome-rows');
 const outcomeSortButtons = Array.from(document.querySelectorAll('[data-outcome-sort]'));
 const integer = new Intl.NumberFormat('ru-RU');
@@ -120,6 +130,98 @@ function updateFlowSortIndicators() {
   }
 }
 
+function onTransitionFilterSelect(side, status) {
+  transitionFilter = side && status ? { side, status } : { side: null, status: null };
+  if (side && status) transitionLists.open = true;
+  const periods = flowBuckets(journalDays, flowPeriod);
+  const selected = periods.find(flow => flow.key === selectedFlow) ?? periods.at(-1);
+  if (selected) renderTransitionBreakdown(selected);
+}
+
+function sortTransitionRows(rows, state) {
+  const direction = state.ascending ? 1 : -1;
+  return [...rows].sort((left, right) => {
+    let cmp = 0;
+    if (state.column === 'day') cmp = String(left.day || '').localeCompare(String(right.day || ''));
+    else if (state.column === 'tariff') {
+      cmp = Number(left.tariff ?? -1) - Number(right.tariff ?? -1);
+      if (cmp === 0) cmp = salonCollator.compare(tariffLabel(left.tariff), tariffLabel(right.tariff));
+    } else if (state.column === 'successPays') {
+      cmp = Number(left.successPays ?? 0) - Number(right.successPays ?? 0);
+    } else if (state.column === 'crm') {
+      cmp = salonCollator.compare(String(left.crm ?? ''), String(right.crm ?? ''));
+      if (cmp === 0) cmp = salonCollator.compare(String(left.crmId ?? ''), String(right.crmId ?? ''));
+    } else if (state.column === 'peerStatus' || state.column === 'currentStatus') {
+      cmp = salonCollator.compare(originLabel(left[state.column]), originLabel(right[state.column]));
+    } else {
+      cmp = salonCollator.compare(salonName(left), salonName(right));
+    }
+    if (cmp === 0) cmp = String(left.organizationId || '').localeCompare(String(right.organizationId || ''));
+    return cmp * direction;
+  });
+}
+
+function renderTransitionSalonRows(tbody, rows, list) {
+  if (!tbody) return;
+  if (!rows.length) {
+    const row = document.createElement('tr');
+    const cell = row.insertCell();
+    cell.colSpan = 10;
+    cell.className = 'table-empty';
+    cell.textContent = 'Нет переходов в этом списке.';
+    tbody.replaceChildren(row);
+    return;
+  }
+  const sorted = sortTransitionRows(rows, transitionSortState[list]);
+  const buttons = transitionSortButtons.filter(button => button.dataset.transitionList === list);
+  const active = buttons.find(button => button.dataset.transitionSort === transitionSortState[list].column);
+  DashboardRuntime.setTableSort(buttons, active, transitionSortState[list].ascending);
+  const fragment = document.createDocumentFragment();
+  for (const salon of sorted) {
+    const row = document.createElement('tr');
+    const name = document.createElement('th');
+    name.scope = 'row';
+    const title = document.createElement('span');
+    title.className = 'salon-name';
+    title.textContent = salonName(salon);
+    title.title = title.textContent;
+    name.append(title);
+    appendSalonDetail(name, salon.city);
+    const crm = document.createElement('td');
+    crm.textContent = salon.crm ?? '—';
+    appendSalonDetail(crm, salon.crmId);
+    const tariff = document.createElement('td');
+    tariff.textContent = tariffLabel(salon.tariff);
+    const day = document.createElement('td');
+    day.textContent = salon.day ? weekDay.format(new Date(`${salon.day}T00:00:00Z`)) : '—';
+    const peer = document.createElement('td');
+    peer.textContent = originLabel(salon.peerStatus);
+    const current = document.createElement('td');
+    current.textContent = originLabel(salon.currentStatus);
+    const pays = document.createElement('td');
+    pays.className = 'num-cell';
+    pays.textContent = DashboardRuntime.formatCount(salon.successPays);
+    const contact = document.createElement('td');
+    contact.textContent = salon.contactName ?? '—';
+    const phone = document.createElement('td');
+    const { dialNumber, label } = formatSalonPhone(salon.phone);
+    if (dialNumber && /^\+?\d{7,15}$/.test(dialNumber)) {
+      const link = document.createElement('a');
+      link.href = `tel:${dialNumber}`;
+      link.textContent = label;
+      phone.append(link);
+    } else {
+      phone.textContent = label ?? '—';
+    }
+    const organizationId = document.createElement('td');
+    organizationId.className = 'org-id';
+    organizationId.textContent = salon.organizationId ?? '—';
+    row.append(name, crm, tariff, day, peer, current, pays, contact, phone, organizationId);
+    fragment.append(row);
+  }
+  tbody.replaceChildren(fragment);
+}
+
 function renderTransitionBreakdown(flow) {
   if (!transitionMix || !transitionEmpty) return;
   const enteredFrom = flow?.enteredFrom || [];
@@ -129,9 +231,43 @@ function renderTransitionBreakdown(flow) {
   const hasData = entered + exited > 0;
   transitionMix.hidden = !hasData;
   transitionEmpty.hidden = hasData;
-  fillBreakdownRows(enteredFromRows, sortBreakdownRows(enteredFrom, flowSortState.entered), entered);
-  fillBreakdownRows(exitedToRows, sortBreakdownRows(exitedTo, flowSortState.exited), exited);
+  fillClickableBreakdownRows(
+    enteredFromRows,
+    sortBreakdownRows(enteredFrom, flowSortState.entered),
+    entered,
+    { side: 'entered', selected: transitionFilter, onSelect: onTransitionFilterSelect },
+  );
+  fillClickableBreakdownRows(
+    exitedToRows,
+    sortBreakdownRows(exitedTo, flowSortState.exited),
+    exited,
+    { side: 'exited', selected: transitionFilter, onSelect: onTransitionFilterSelect },
+  );
   updateFlowSortIndicators();
+
+  const lists = transitionsForFlow(journalDays, flow);
+  let enteredRows = lists.entered;
+  let exitedRows = lists.exited;
+  if (transitionFilter.side === 'entered' && transitionFilter.status) {
+    enteredRows = enteredRows.filter(row => row.peerStatus === transitionFilter.status);
+  } else if (transitionFilter.side === 'exited' && transitionFilter.status) {
+    exitedRows = exitedRows.filter(row => row.peerStatus === transitionFilter.status);
+  }
+  transitionLists.hidden = !hasData;
+  if (transitionFilter.side && transitionFilter.status) {
+    const sideLabel = transitionFilter.side === 'entered' ? 'вошли из' : 'ушли в';
+    transitionFilterNote.hidden = false;
+    transitionFilterNote.textContent = `Показаны только переходы: ${sideLabel} ${originLabel(transitionFilter.status)}. Ещё раз нажмите число, чтобы сбросить.`;
+  } else {
+    transitionFilterNote.hidden = true;
+    transitionFilterNote.textContent = '';
+  }
+  document.getElementById('transition-lists-summary').textContent =
+    `Салоны за выбранный период · вошли ${integer.format(enteredRows.length)}, вышли ${integer.format(exitedRows.length)}`;
+  document.getElementById('entered-list-title').textContent = `Кто вошёл · ${integer.format(enteredRows.length)}`;
+  document.getElementById('exited-list-title').textContent = `Кто вышел · ${integer.format(exitedRows.length)}`;
+  renderTransitionSalonRows(enteredTransitionRows, enteredRows, 'entered');
+  renderTransitionSalonRows(exitedTransitionRows, exitedRows, 'exited');
 }
 
 function handleFlowSort(event) {
@@ -146,6 +282,18 @@ function handleFlowSort(event) {
   if (selected) renderTransitionBreakdown(selected);
 }
 
+function handleTransitionSort(event) {
+  const list = event.currentTarget.dataset.transitionList;
+  const column = event.currentTarget.dataset.transitionSort;
+  const state = transitionSortState[list];
+  if (!state) return;
+  state.ascending = column === state.column ? !state.ascending : column === 'name';
+  state.column = column;
+  const periods = flowBuckets(journalDays, flowPeriod);
+  const selected = periods.find(flow => flow.key === selectedFlow) ?? periods.at(-1);
+  if (selected) renderTransitionBreakdown(selected);
+}
+
 function describeFlow(flow) {
   const label = flowPeriod === 'week' ? weekRange({ week: flow.key }) : weekDay.format(new Date(`${flow.key}T00:00:00Z`));
   const partial = flow.partial ? (flowPeriod === 'week' ? ' (неполная неделя)' : ' (неполный день)') : '';
@@ -154,6 +302,7 @@ function describeFlow(flow) {
 
 function selectFlow(flow) {
   selectedFlow = flow.key;
+  transitionFilter = { side: null, status: null };
   for (const control of flowGrid.children) {
     control.setAttribute('aria-pressed', String(control.dataset.period === selectedFlow));
   }
@@ -203,6 +352,8 @@ function renderFlows() {
   } else if (transitionMix && transitionEmpty) {
     transitionMix.hidden = true;
     transitionEmpty.hidden = true;
+    transitionLists.hidden = true;
+    transitionFilterNote.hidden = true;
   }
 }
 
@@ -946,6 +1097,7 @@ for (const button of salonSortButtons) button.addEventListener('click', handleSa
 for (const button of outcomeSortButtons) button.addEventListener('click', handleOutcomeSort);
 for (const button of mixSortButtons) button.addEventListener('click', handleMixSort);
 for (const button of flowSortButtons) button.addEventListener('click', handleFlowSort);
+for (const button of transitionSortButtons) button.addEventListener('click', handleTransitionSort);
 for (const el of salonFilters) {
   el.addEventListener('change', () => {
     salonPage = 1;

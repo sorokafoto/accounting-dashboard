@@ -19,6 +19,7 @@
     .salon-col-priority { width: 7%; }
     .salon-col-origin { width: 8%; }
     .salon-col-employees { width: 8%; }
+    #transition-lists .salon-table { min-width: 88rem; }
   </style>
 </head>
 <body>
@@ -166,6 +167,80 @@
           </div>
         </div>
         <p class="hint" id="transition-empty" hidden>За выбранный период переходов в истории статусов нет.</p>
+        <p class="hint" id="transition-filter-note" hidden></p>
+        <details id="transition-lists" hidden>
+          <summary id="transition-lists-summary">Салоны за выбранный период</summary>
+          <div id="transition-lists-body">
+            <div class="mix-block">
+              <h3 id="entered-list-title">Кто вошёл</h3>
+              <div class="table-scroll" role="region" aria-labelledby="entered-list-title" tabindex="0">
+                <table class="data-table data-table--sticky salon-table" aria-labelledby="entered-list-title">
+                  <colgroup>
+                    <col class="salon-col-name">
+                    <col class="salon-col-crm">
+                    <col class="salon-col-tariff">
+                    <col class="salon-col-day">
+                    <col class="salon-col-peer">
+                    <col class="salon-col-status">
+                    <col class="salon-col-pays">
+                    <col class="salon-col-contact">
+                    <col class="salon-col-phone">
+                    <col class="salon-col-id">
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th scope="col"><button class="sort-button" type="button" data-transition-list="entered" data-transition-sort="name">Салон<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                      <th scope="col"><button class="sort-button" type="button" data-transition-list="entered" data-transition-sort="crm">CRM<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                      <th scope="col"><button class="sort-button" type="button" data-transition-list="entered" data-transition-sort="tariff">Тариф<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                      <th scope="col"><button class="sort-button" type="button" data-transition-list="entered" data-transition-sort="day">День<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                      <th scope="col"><button class="sort-button" type="button" data-transition-list="entered" data-transition-sort="peerStatus">Откуда<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                      <th scope="col"><button class="sort-button" type="button" data-transition-list="entered" data-transition-sort="currentStatus">Сейчас<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                      <th scope="col" class="num-cell"><button class="sort-button" type="button" data-transition-list="entered" data-transition-sort="successPays">Успешных оплат<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                      <th scope="col">Контактное лицо</th>
+                      <th scope="col">Телефон</th>
+                      <th scope="col">organization_id</th>
+                    </tr>
+                  </thead>
+                  <tbody id="entered-transition-rows"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="mix-block">
+              <h3 id="exited-list-title">Кто вышел</h3>
+              <div class="table-scroll" role="region" aria-labelledby="exited-list-title" tabindex="0">
+                <table class="data-table data-table--sticky salon-table" aria-labelledby="exited-list-title">
+                  <colgroup>
+                    <col class="salon-col-name">
+                    <col class="salon-col-crm">
+                    <col class="salon-col-tariff">
+                    <col class="salon-col-day">
+                    <col class="salon-col-peer">
+                    <col class="salon-col-status">
+                    <col class="salon-col-pays">
+                    <col class="salon-col-contact">
+                    <col class="salon-col-phone">
+                    <col class="salon-col-id">
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th scope="col"><button class="sort-button" type="button" data-transition-list="exited" data-transition-sort="name">Салон<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                      <th scope="col"><button class="sort-button" type="button" data-transition-list="exited" data-transition-sort="crm">CRM<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                      <th scope="col"><button class="sort-button" type="button" data-transition-list="exited" data-transition-sort="tariff">Тариф<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                      <th scope="col"><button class="sort-button" type="button" data-transition-list="exited" data-transition-sort="day">День<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                      <th scope="col"><button class="sort-button" type="button" data-transition-list="exited" data-transition-sort="peerStatus">Куда<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                      <th scope="col"><button class="sort-button" type="button" data-transition-list="exited" data-transition-sort="currentStatus">Сейчас<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                      <th scope="col" class="num-cell"><button class="sort-button" type="button" data-transition-list="exited" data-transition-sort="successPays">Успешных оплат<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                      <th scope="col">Контактное лицо</th>
+                      <th scope="col">Телефон</th>
+                      <th scope="col">organization_id</th>
+                    </tr>
+                  </thead>
+                  <tbody id="exited-transition-rows"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </details>
       </section>
 
       <section class="panel" aria-labelledby="outcomes-title">
