@@ -1,5 +1,15 @@
 'use strict';
 
+(function () {
+  try {
+    if (localStorage.getItem('accounting:theme') === 'dark') {
+      document.documentElement.dataset.theme = 'dark';
+    }
+  } catch {
+    // Theme remains light when storage is unavailable.
+  }
+})();
+
 (function (global) {
   const STORAGE_KEY = 'accounting-dashboard-crypto-v2';
   const ITERATIONS = 310000;

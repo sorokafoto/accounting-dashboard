@@ -835,7 +835,7 @@ function renderShareTable(table) {
     const count = document.createElement('td');
     count.textContent = integer.format(row.salons);
     const share = document.createElement('td');
-    share.textContent = total ? `${percent.format(100 * row.salons / total)} %` : '—';
+    share.textContent = DashboardRuntime.formatShare(row.salons, total);
     item.append(name, count, share);
     return item;
   });
@@ -969,8 +969,7 @@ function renderSalons() {
       phone.textContent = label ?? '—';
     }
     if (salon.phoneSource === 'organization') appendSalonDetail(phone, 'Общий номер салона');
-    const address = document.createElement('td');
-    address.textContent = salon.address ?? '—';
+    const address = DashboardRuntime.createSalonAddressCell(salon.address);
     const organizationId = document.createElement('td');
     organizationId.className = 'org-id';
     organizationId.textContent = salon.organizationId ?? '—';
@@ -1066,5 +1065,6 @@ for (const button of mixSortButtons) button.addEventListener('click', handleMixS
 for (const button of flowSortButtons) button.addEventListener('click', handleFlowSort);
 for (const button of c1SortButtons) button.addEventListener('click', handleC1Sort);
 new ResizeObserver(drawChart).observe(chartFrame);
+window.addEventListener('dashboard:themechange', drawChart);
 chart.addEventListener('scroll', hideTooltip);
 refreshReport(true);

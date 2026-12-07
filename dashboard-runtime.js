@@ -170,6 +170,7 @@
 
   const integer = new Intl.NumberFormat('ru-RU');
   const percent = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+  const money = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
   const moscowStamp = new Intl.DateTimeFormat('ru-RU', {
     day: 'numeric', month: 'long', year: 'numeric',
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Moscow',
@@ -181,6 +182,12 @@
 
   function formatShare(numerator, denominator) {
     return numerator != null && denominator > 0 ? `${percent.format(100 * numerator / denominator)} %` : '—';
+  }
+
+  /** Канон суммы долга: `12 345 ₽`, неизвестное — `—`. */
+  function formatDebt(value) {
+    if (value == null || value === '' || !Number.isFinite(Number(value))) return '—';
+    return `${money.format(Number(value))} ₽`;
   }
 
   function formatMoscowStamp(date) {
@@ -206,6 +213,75 @@
     ['this-year', 'Текущий год'], ['all', 'Всё время'],
   ];
   const dateRangeStorageKey = 'accounting:date-range';
+  const themeStorageKey = 'accounting:theme';
+
+  function readStoredTheme() {
+    try {
+      return global.localStorage.getItem(themeStorageKey) === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  }
+
+  function currentTheme() {
+    return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  }
+
+  function syncThemeToggle(button, theme) {
+    if (!button) return;
+    const dark = theme === 'dark';
+    button.setAttribute('aria-pressed', String(dark));
+    button.setAttribute('aria-label', dark ? 'Включить светлую тему' : 'Включить тёмную тему');
+  }
+
+  function applyTheme(theme, { persist = true, notify = true } = {}) {
+    const next = theme === 'dark' ? 'dark' : 'light';
+    if (next === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    else document.documentElement.removeAttribute('data-theme');
+
+    if (persist) {
+      try {
+        if (next === 'dark') global.localStorage.setItem(themeStorageKey, 'dark');
+        else global.localStorage.removeItem(themeStorageKey);
+      } catch {
+        // Theme still applies for the current page when storage is unavailable.
+      }
+    }
+
+    for (const button of document.querySelectorAll('.theme-toggle')) {
+      syncThemeToggle(button, next);
+    }
+
+    if (notify) {
+      global.dispatchEvent(new CustomEvent('dashboard:themechange', { detail: { theme: next } }));
+    }
+  }
+
+  function mountThemeToggle() {
+    const nav = document.querySelector('.dash-nav');
+    if (!nav || nav.querySelector('.theme-toggle')) return;
+
+    const links = document.createElement('div');
+    links.className = 'dash-nav-links';
+    while (nav.firstChild) links.appendChild(nav.firstChild);
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'theme-toggle';
+    button.innerHTML = `
+      <svg class="theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path fill="currentColor" d="M12.1 2.2a1 1 0 0 1 1.1 1.3A8.2 8.2 0 1 0 19.5 15a1 1 0 0 1 1.3 1.1A10.2 10.2 0 1 1 12.1 2.2z"/>
+      </svg>
+      <svg class="theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path fill="currentColor" d="M12 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0-5a1 1 0 0 1 1 1v1.2a1 1 0 1 1-2 0V3.5a1 1 0 0 1 1-1zm0 16.8a1 1 0 0 1 1 1V22.5a1 1 0 1 1-2 0v-1.2a1 1 0 0 1 1-1zm9.5-7.8a1 1 0 0 1-1 1h-1.2a1 1 0 1 1 0-2H20.5a1 1 0 0 1 1 1zM5.7 12.5a1 1 0 0 1-1 1H3.5a1 1 0 1 1 0-2h1.2a1 1 0 0 1 1 1zm12.4-6.4a1 1 0 0 1 0 1.4l-.85.85a1 1 0 1 1-1.4-1.4l.85-.85a1 1 0 0 1 1.4 0zM8.15 16.85a1 1 0 0 1 0 1.4l-.85.85a1 1 0 1 1-1.4-1.4l.85-.85a1 1 0 0 1 1.4 0zm9.7 1.4a1 1 0 0 1-1.4 0l-.85-.85a1 1 0 1 1 1.4-1.4l.85.85a1 1 0 0 1 0 1.4zM8.15 7.15a1 1 0 0 1-1.4 0l-.85-.85a1 1 0 1 1 1.4-1.4l.85.85a1 1 0 0 1 0 1.4z"/>
+      </svg>`;
+    button.addEventListener('click', () => {
+      applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
+    });
+
+    nav.append(links, button);
+    syncThemeToggle(button, currentTheme());
+  }
 
   function moscowDateKey(date = new Date()) {
     return moscowDay.format(date);
@@ -481,6 +557,17 @@
     }
   }
 
+  /** Канон ячейки адреса в `.salon-table`: до 3 строк, полный текст в title. */
+  function createSalonAddressCell(address) {
+    const cell = document.createElement('td');
+    const text = document.createElement('span');
+    text.className = 'salon-address';
+    text.textContent = address ?? '—';
+    if (address) text.title = address;
+    cell.append(text);
+    return cell;
+  }
+
   global.DashboardRuntime = {
     isStatic,
     loadSnapshot,
@@ -496,19 +583,29 @@
     resolveDateRange,
     formatDateRange,
     mountDateRange,
+    applyTheme,
+    mountThemeToggle,
     formatCount,
     formatShare,
+    formatDebt,
     showSnapshotError,
     selectedFilterLabels,
     renderTablePage,
     renderSalonPage,
+    createSalonAddressCell,
     csvCell,
     downloadCsv,
   };
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', prepareStaticUi, { once: true });
-  } else {
+  function bootUi() {
+    applyTheme(readStoredTheme(), { persist: false, notify: false });
+    mountThemeToggle();
     prepareStaticUi();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootUi, { once: true });
+  } else {
+    bootUi();
   }
 })(window);

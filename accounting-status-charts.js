@@ -324,6 +324,456 @@
     }
   }
 
+  const SECTION_BY_STATUS = {
+    payment_error: 'paymentError',
+    sync_failed: 'syncFailed',
+    disabled: 'disabled',
+  };
+
+  const SUMMARY_BY_STATUS = {
+    payment_error: 'payment_error',
+    sync_failed: 'sync_failed',
+    disabled: 'disabled',
+  };
+
+  /**
+   * Канон графика «Динамика {status}»: доля / салоны / долг, дни / недели.
+   * root — section[data-status-trend] с разметкой как на /payment-error.
+   */
+  function mountStatusTrend({ statusKey, root }) {
+    if (!root || !SECTION_BY_STATUS[statusKey]) {
+      throw new Error(`mountStatusTrend: неизвестный statusKey ${statusKey}`);
+    }
+
+    const integer = new Intl.NumberFormat('ru-RU');
+    const signed = new Intl.NumberFormat('ru-RU', { signDisplay: 'exceptZero' });
+    const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+    const exportDate = new Intl.DateTimeFormat('sv-SE', {
+      year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Moscow',
+    });
+    const weekDay = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+
+    const statusList = root.querySelector('.weeks');
+    const chart = root.querySelector('.chart-scroll');
+    const chartFrame = root.querySelector('.combo-frame');
+    const canvas = root.querySelector('.combo-canvas');
+    const tooltip = root.querySelector('.chart-tooltip');
+    const tooltipWeek = root.querySelector('[data-trend-tooltip-week]');
+    const tooltipCount = root.querySelector('[data-trend-tooltip-count]');
+    const tooltipExtra = root.querySelector('[data-trend-tooltip-extra]');
+    const debtLegend = root.querySelector('[data-trend-debt-legend]');
+    const chartEmpty = root.querySelector('[data-trend-empty]');
+    const trendCaption = root.querySelector('[data-trend-caption]');
+    const periodRoot = root.querySelector('[data-trend-period]');
+    const metricRoot = root.querySelector('[data-trend-metric]');
+
+    let selectedKey;
+    let hoveredKey;
+    let statusPoints = [];
+    let statusPeriod = 'day';
+    let statusMetric = 'share';
+    let dailySamples = [];
+
+    function calendarDate(key) {
+      return new Date(`${key}T00:00:00Z`);
+    }
+
+    function mondayKey(day) {
+      const date = calendarDate(day);
+      date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
+      return date.toISOString().slice(0, 10);
+    }
+
+    function statusRange(key) {
+      const start = calendarDate(key);
+      if (statusPeriod === 'day') return weekDay.format(start);
+      const end = calendarDate(key);
+      end.setUTCDate(end.getUTCDate() + 6);
+      return `${weekDay.format(start)}–${weekDay.format(end)}`;
+    }
+
+    function shareWithCounts(count, denominator) {
+      return denominator > 0
+        ? `${integer.format(count)} / ${integer.format(denominator)} · ${global.DashboardRuntime.formatShare(count, denominator)}`
+        : '—';
+    }
+
+    function exactSnapshots(points) {
+      return new Map((points ?? []).filter(point => point.snapshot)
+        .map(point => [point.snapshot, point]));
+    }
+
+    function oldDebtFromSalons(salons) {
+      return (salons ?? []).reduce((sum, salon) => {
+        const age = salon.daysInStatus ?? salon.ageDays;
+        if (!(Number.isFinite(age) && age >= 7) || !(salon.debt > 0)) return sum;
+        return sum + Number(salon.debt);
+      }, 0);
+    }
+
+    function availableSamples(data, current) {
+      const section = data[SECTION_BY_STATUS[statusKey]] ?? {};
+      const active = exactSnapshots([...(data.active?.weeks ?? []), ...(data.active?.days ?? [])]);
+      const debt = exactSnapshots([...(data.debt?.weeks ?? []), ...(data.debt?.days ?? [])]
+        .filter(point => point.source === 'snapshot'));
+      const statusDays = [...(section.weeks ?? []), ...(section.days ?? [])]
+        .filter(point => point.snapshot && Number.isFinite(point.count));
+      const byDay = new Map(statusDays.map(point => {
+        const activeCount = active.get(point.snapshot)?.count;
+        const day = point.day ?? exportDate.format(new Date(point.snapshot));
+        return [day, {
+          day,
+          snapshot: point.snapshot,
+          count: point.count,
+          workingBase: Number.isFinite(activeCount) ? activeCount + point.count : null,
+          debt: debt.get(point.snapshot)?.byStatus?.[statusKey] ?? null,
+        }];
+      }));
+      byDay.set(current.day, current);
+      for (const sample of section.comparableDays ?? []) byDay.set(sample.day, sample);
+      return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day));
+    }
+
+    function statusSeries() {
+      if (!dailySamples.length) return [];
+      const step = statusPeriod === 'week' ? 7 : 1;
+      const limit = statusPeriod === 'week' ? 8 : 14;
+      const bucket = day => (statusPeriod === 'week' ? mondayKey(day) : day);
+      const saved = new Map(dailySamples.map(sample => [bucket(sample.day), sample]));
+      const key = calendarDate(bucket(dailySamples.at(-1).day));
+      const first = bucket(dailySamples[0].day);
+      const points = [];
+      for (let i = 0; i < limit; i++) {
+        const period = key.toISOString().slice(0, 10);
+        if (period < first) break;
+        points.push({ key: period, ...saved.get(period) });
+        key.setUTCDate(key.getUTCDate() - step);
+      }
+      return points.reverse();
+    }
+
+    function statusValue(point) {
+      if (statusMetric === 'count') return point.count ?? null;
+      if (statusMetric === 'debt') return point.debt ?? null;
+      return Number.isFinite(point.count) && point.workingBase > 0
+        ? 100 * point.count / point.workingBase
+        : null;
+    }
+
+    function previousCalendarSample(point) {
+      if (!point?.day) return null;
+      const previous = calendarDate(point.day);
+      previous.setUTCDate(previous.getUTCDate() - 1);
+      const key = previous.toISOString().slice(0, 10);
+      return dailySamples.find(sample => sample.day === key) ?? null;
+    }
+
+    function formatCountDelta(change) {
+      return signed.format(change).replace('-', '−');
+    }
+
+    function formatDebtDelta(change) {
+      const sign = change > 0 ? '+' : change < 0 ? '−' : '';
+      return `${sign}${global.DashboardRuntime.formatDebt(Math.abs(change))}`;
+    }
+
+    function formatShareDelta(change) {
+      const sign = change > 0 ? '+' : change < 0 ? '−' : '';
+      return `${sign}${decimal.format(Math.abs(change))} п.п.`;
+    }
+
+    function statusTooltipLines(point) {
+      const value = statusValue(point);
+      if (value === null) return { primary: 'За этот период замера нет.', secondary: '' };
+      const previous = previousCalendarSample(point);
+      if (statusMetric === 'count') {
+        const delta = previous && Number.isFinite(previous.count) ? value - previous.count : null;
+        const suffix = Number.isFinite(delta) ? ` (${formatCountDelta(delta)})` : '';
+        return { primary: `В ${statusKey} · ${integer.format(value)}${suffix}`, secondary: '' };
+      }
+      if (statusMetric === 'debt') {
+        const debtDelta = previous && Number.isFinite(previous.debt) ? value - previous.debt : null;
+        const debtSuffix = Number.isFinite(debtDelta) ? ` (${formatDebtDelta(debtDelta)})` : '';
+        let secondary = '';
+        if (point.oldDebt != null) {
+          const oldDelta = previous && Number.isFinite(previous.oldDebt)
+            ? point.oldDebt - previous.oldDebt : null;
+          const oldSuffix = Number.isFinite(oldDelta) ? ` (${formatDebtDelta(oldDelta)})` : '';
+          secondary = `Долг старше семи дней · ${global.DashboardRuntime.formatDebt(point.oldDebt)}${oldSuffix}`;
+        }
+        return { primary: `Весь долг · ${global.DashboardRuntime.formatDebt(value)}${debtSuffix}`, secondary };
+      }
+      const share = shareWithCounts(point.count, point.workingBase);
+      const previousShare = previous && Number.isFinite(previous.count) && previous.workingBase > 0
+        ? 100 * previous.count / previous.workingBase : null;
+      const shareDelta = previousShare !== null ? value - previousShare : null;
+      const suffix = Number.isFinite(shareDelta) ? ` (${formatShareDelta(shareDelta)})` : '';
+      return { primary: `${share}${suffix}`, secondary: '' };
+    }
+
+    function describeStatus(point) {
+      const { primary, secondary } = statusTooltipLines(point);
+      return secondary ? `${primary}. ${secondary}` : primary;
+    }
+
+    function chartValueLabel(value) {
+      if (statusMetric === 'share') return `${decimal.format(value)} %`;
+      if (statusMetric === 'debt') return value ? `${decimal.format(value / 1000)} тыс.` : '0';
+      return integer.format(value);
+    }
+
+    function labelOverlaps(box, other) {
+      return box.left < other.right && box.right > other.left
+        && box.top < other.bottom && box.bottom > other.top;
+    }
+
+    function seriesLabelBox(text, x, y, textWidth) {
+      const width = textWidth + 6;
+      const height = 15;
+      return {
+        left: x - width / 2, right: x + width / 2, top: y - height / 2, bottom: y + height / 2, text, x, y,
+      };
+    }
+
+    function drawSeriesLabels(context, values, xAt, yAt, color, fontFamily, bounds, occupied) {
+      context.font = `600 11px ${fontFamily}`;
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.lineJoin = 'round';
+      const active = statusPoints.findIndex(point => point.key === (hoveredKey ?? selectedKey));
+      const order = [];
+      if (active >= 0) order.push(active);
+      for (let index = values.length - 1; index >= 0; index -= 1) {
+        if (index !== active) order.push(index);
+      }
+      const placed = [];
+      for (const index of order) {
+        const value = values[index];
+        if (value === null) continue;
+        const text = chartValueLabel(value);
+        const textWidth = context.measureText(text).width;
+        const cx = xAt(index);
+        const cy = yAt(value);
+        const box = [seriesLabelBox(text, cx, cy - 16, textWidth), seriesLabelBox(text, cx, cy + 16, textWidth)]
+          .find(candidate => candidate.left >= bounds.left && candidate.right <= bounds.right
+            && candidate.top >= bounds.top && candidate.bottom <= bounds.bottom
+            && occupied.every(other => !labelOverlaps(candidate, other)));
+        if (!box) continue;
+        occupied.push(box);
+        placed.push(box);
+      }
+      for (const box of placed) {
+        context.lineWidth = 4;
+        context.strokeStyle = bounds.halo;
+        context.strokeText(box.text, box.x, box.y);
+        context.fillStyle = color;
+        context.fillText(box.text, box.x, box.y);
+      }
+    }
+
+    function drawSeries(context, values, x, y, color, dashed = false) {
+      context.strokeStyle = color;
+      context.fillStyle = color;
+      context.lineWidth = 2.5;
+      context.setLineDash(dashed ? [5, 4] : []);
+      context.beginPath();
+      let previous = null;
+      values.forEach((value, index) => {
+        if (value !== null) {
+          if (previous === null) context.moveTo(x(index), y(value));
+          else context.lineTo(x(index), y(value));
+        }
+        previous = value;
+      });
+      context.stroke();
+      context.setLineDash([]);
+      values.forEach((value, index) => {
+        if (value === null) return;
+        context.beginPath();
+        context.arc(x(index), y(value), 3, 0, 2 * Math.PI);
+        context.fill();
+      });
+    }
+
+    function drawChart() {
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      if (!statusPoints.length || !width || !height) return;
+      const density = window.devicePixelRatio || 1;
+      canvas.width = Math.round(width * density);
+      canvas.height = Math.round(height * density);
+      const context = canvas.getContext('2d');
+      context.scale(density, density);
+      const styles = getComputedStyle(chartFrame);
+      const color = token => styles.getPropertyValue(token).trim();
+      const values = statusPoints.map(statusValue);
+      const older = statusMetric === 'debt' ? statusPoints.map(point => point.oldDebt ?? null) : [];
+      const ceiling = axisCeiling(Math.max(0, ...values.filter(v => v !== null), ...older.filter(v => v !== null), 1));
+      const left = statusList.offsetLeft;
+      const right = left + statusList.clientWidth;
+      const step = (right - left) / statusPoints.length;
+      const top = 18;
+      const bottom = height - 26;
+      const x = index => left + (index + 0.5) * step;
+      const y = value => bottom - value / ceiling * (bottom - top);
+      const activeIndex = statusPoints.findIndex(point => point.key === (hoveredKey ?? selectedKey));
+      if (activeIndex >= 0) {
+        context.fillStyle = color('--pending');
+        context.fillRect(left + activeIndex * step, top, step, bottom - top);
+      }
+      context.font = `12px ${styles.fontFamily}`;
+      context.textBaseline = 'middle';
+      context.textAlign = 'right';
+      for (let tick = 0; tick <= 4; tick++) {
+        const value = ceiling * tick / 4;
+        context.beginPath();
+        context.strokeStyle = color('--rule');
+        context.moveTo(left, y(value));
+        context.lineTo(right, y(value));
+        context.stroke();
+        context.fillStyle = color('--muted');
+        const label = statusMetric === 'share' ? `${decimal.format(value)} %`
+          : statusMetric === 'debt' ? `${decimal.format(value / 1000)} тыс.` : integer.format(value);
+        context.fillText(label, left - 7, y(value));
+      }
+      drawSeries(context, values, x, y, color('--chart-line'));
+      if (older.some(value => value !== null)) drawSeries(context, older, x, y, color('--decrease'), true);
+      const occupied = [];
+      for (const series of [values, older]) {
+        series.forEach((value, index) => {
+          if (value === null) return;
+          const cx = x(index);
+          const cy = y(value);
+          occupied.push({ left: cx - 5, right: cx + 5, top: cy - 5, bottom: cy + 5 });
+        });
+      }
+      const labelBounds = { left: 2, right: width - 2, top: 1, bottom: height - 20, halo: color('--surface') };
+      drawSeriesLabels(context, values, x, y, color('--chart-line'), styles.fontFamily, labelBounds, occupied);
+      if (older.some(value => value !== null)) {
+        drawSeriesLabels(context, older, x, y, color('--decrease'), styles.fontFamily, labelBounds, occupied);
+      }
+      context.font = `12px ${styles.fontFamily}`;
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillStyle = color('--muted');
+      statusPoints.forEach((point, index) => {
+        context.fillText(weekDay.format(calendarDate(point.key)), x(index), height - 11);
+      });
+    }
+
+    function showTooltip(control, point) {
+      hoveredKey = point.key;
+      const { primary, secondary } = statusTooltipLines(point);
+      tooltipWeek.textContent = statusRange(point.key);
+      tooltipCount.textContent = primary;
+      tooltipExtra.textContent = secondary;
+      tooltipExtra.hidden = !secondary;
+      tooltip.hidden = false;
+      const left = statusList.offsetLeft + control.offsetLeft + (control.offsetWidth - tooltip.offsetWidth) / 2;
+      const min = chart.scrollLeft + 6;
+      const max = Math.max(min, chart.scrollLeft + chart.clientWidth - tooltip.offsetWidth - 6);
+      tooltip.style.left = `${Math.max(min, Math.min(left, max))}px`;
+      drawChart();
+    }
+
+    function hideTooltip() {
+      tooltip.hidden = true;
+      hoveredKey = undefined;
+      drawChart();
+    }
+
+    function selectPoint(point) {
+      if (!point) return;
+      selectedKey = point.key;
+      for (const control of statusList.children) {
+        control.setAttribute('aria-pressed', String(control.dataset.period === selectedKey));
+      }
+      drawChart();
+    }
+
+    function render() {
+      statusPoints = statusSeries();
+      const observed = statusPoints.filter(point => statusValue(point) !== null);
+      chart.hidden = !observed.length;
+      if (debtLegend) debtLegend.hidden = statusMetric !== 'debt' || chart.hidden;
+      if (chartEmpty) chartEmpty.hidden = !chart.hidden;
+      const metricCaption = {
+        share: `Доля от салонов в active + ${statusKey}.`,
+        count: `Количество салонов в ${statusKey}.`,
+        debt: 'Сумма долга в рублях.',
+      }[statusMetric];
+      if (trendCaption) {
+        trendCaption.textContent = statusPeriod === 'week'
+          ? `${metricCaption} За неделю показан последний замер.`
+          : metricCaption;
+      }
+      chartFrame.style.minWidth = `${Math.max(310, statusPoints.length * 43 + 80)}px`;
+      tooltip.hidden = true;
+      hoveredKey = undefined;
+      const buttons = statusPoints.map(point => {
+        const control = document.createElement('button');
+        control.className = 'week';
+        control.type = 'button';
+        control.dataset.period = point.key;
+        control.setAttribute('aria-label', `${statusRange(point.key)} · ${describeStatus(point)}`);
+        control.addEventListener('pointerenter', () => showTooltip(control, point));
+        control.addEventListener('pointerleave', hideTooltip);
+        control.addEventListener('focus', () => showTooltip(control, point));
+        control.addEventListener('blur', hideTooltip);
+        control.addEventListener('keydown', event => { if (event.key === 'Escape') hideTooltip(); });
+        control.addEventListener('click', () => selectPoint(point));
+        return control;
+      });
+      statusList.replaceChildren(...buttons);
+      selectPoint(statusPoints.find(point => point.key === selectedKey) ?? observed.at(-1) ?? statusPoints.at(-1));
+    }
+
+    function connectSwitch(container, attribute, onSelect) {
+      if (!container) return;
+      const buttons = container.querySelectorAll(`[data-${attribute}]`);
+      for (const button of buttons) {
+        button.addEventListener('click', () => {
+          for (const option of buttons) option.setAttribute('aria-pressed', String(option === button));
+          onSelect(button.dataset[attribute]);
+          if (dailySamples.length) render();
+        });
+      }
+    }
+
+    connectSwitch(periodRoot, 'period', period => {
+      if (statusPeriod !== period) selectedKey = undefined;
+      statusPeriod = period;
+    });
+    connectSwitch(metricRoot, 'metric', metric => { statusMetric = metric; });
+
+    new ResizeObserver(drawChart).observe(chartFrame);
+    global.addEventListener('dashboard:themechange', drawChart);
+    chart.addEventListener('scroll', hideTooltip);
+
+    function setSnapshot(data) {
+      const section = data[SECTION_BY_STATUS[statusKey]] ?? {};
+      const summaryKey = SUMMARY_BY_STATUS[statusKey];
+      const total = data.summary?.[summaryKey] ?? section.salons?.length ?? 0;
+      const activeNow = data.summary?.active ?? 0;
+      const debtNow = data.debt?.byStatus?.[statusKey]
+        ?? (section.salons ?? []).reduce((sum, salon) => (salon.debt > 0 ? sum + Number(salon.debt) : sum), 0);
+      const oldDebt = oldDebtFromSalons(section.salons);
+      const snapshot = data.snapshot;
+      const day = exportDate.format(new Date(snapshot));
+      dailySamples = availableSamples(data, {
+        day,
+        snapshot,
+        count: total,
+        workingBase: activeNow + total,
+        debt: debtNow,
+        oldDebt,
+      });
+      render();
+    }
+
+    return { setSnapshot, redraw: drawChart };
+  }
+
   global.AccountingStatusCharts = {
     STATUS_LABELS,
     WINBACK_LABELS,
@@ -340,5 +790,6 @@
     axisCeiling,
     traceSegments,
     connectPeriodSwitch,
+    mountStatusTrend,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

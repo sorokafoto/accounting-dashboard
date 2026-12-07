@@ -3,17 +3,16 @@
 const { csvCell } = DashboardRuntime;
 
 const {
-  statusLabel, flowBuckets, sortBreakdownRows,
+  statusLabel, flowBuckets, sortBreakdownRows, mountStatusTrend,
 } = AccountingStatusCharts;
 
 const refresh = document.getElementById('refresh');
 const refreshStatus = document.getElementById('refresh-status');
 const report = document.getElementById('report');
-const statusList = document.getElementById('weeks');
-const chart = document.getElementById('chart');
-const chartFrame = document.getElementById('combo-frame');
-const canvas = document.getElementById('combo-canvas');
-const tooltip = document.getElementById('chart-tooltip');
+const statusTrend = mountStatusTrend({
+  statusKey: 'payment_error',
+  root: document.querySelector('[data-status-trend]'),
+});
 const flowGrid = document.getElementById('flow-grid');
 const flowScroll = document.getElementById('flows-scroll');
 const transitionMix = document.getElementById('transition-mix');
@@ -63,10 +62,8 @@ const historyQualityLabels = new Map([
   ['unavailable', 'недоступна в срезе'],
 ]);
 const integer = new Intl.NumberFormat('ru-RU');
-const money = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
 const salonCollator = new Intl.Collator('ru-RU', { numeric: true, sensitivity: 'base' });
 const signed = new Intl.NumberFormat('ru-RU', { signDisplay: 'exceptZero' });
-const percent = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
 
 const exportDate = new Intl.DateTimeFormat('sv-SE', {
@@ -97,13 +94,6 @@ const cardEvidenceLabels = {
   linked: 'Есть',
   no_link: 'Нет',
 };
-let selectedStatus;
-let hoveredStatus;
-let statusPoints = [];
-let statusData;
-let statusPeriod = 'day';
-let statusMetric = 'share';
-let dailySamples;
 let journalDays = [];
 let flowPeriod = 'day';
 let selectedFlow;
@@ -162,342 +152,6 @@ function partitionSalonsByAge(salons) {
 
 function calendarDate(key) {
   return new Date(`${key}T00:00:00Z`);
-}
-
-function mondayKey(day) {
-  const date = calendarDate(day);
-  date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
-  return date.toISOString().slice(0, 10);
-}
-
-function statusRange(key) {
-  const start = calendarDate(key);
-  if (statusPeriod === 'day') return weekDay.format(start);
-  const end = calendarDate(key);
-  end.setUTCDate(end.getUTCDate() + 6);
-  return `${weekDay.format(start)}–${weekDay.format(end)}`;
-}
-
-function exactSnapshots(points) {
-  return new Map((points ?? []).filter(point => point.snapshot)
-    .map(point => [point.snapshot, point]));
-}
-
-function availableSamples(data, current) {
-  const { paymentError } = data;
-  const active = exactSnapshots([...(data.active?.weeks ?? []), ...(data.active?.days ?? [])]);
-  const debt = exactSnapshots([...(data.debt?.weeks ?? []), ...(data.debt?.days ?? [])]
-    .filter(point => point.source === 'snapshot'));
-  const paymentDays = [...(paymentError.weeks ?? []), ...(paymentError.days ?? [])]
-    .filter(point => point.snapshot && Number.isFinite(point.count));
-  const byDay = new Map(paymentDays.map(point => {
-    const activeCount = active.get(point.snapshot)?.count;
-    const day = point.day ?? exportDate.format(new Date(point.snapshot));
-    return [day, {
-      day, snapshot: point.snapshot, count: point.count,
-      workingBase: Number.isFinite(activeCount) ? activeCount + point.count : null,
-      debt: debt.get(point.snapshot)?.byStatus?.payment_error ?? null,
-    }];
-  }));
-  byDay.set(current.day, current);
-  for (const sample of paymentError.comparableDays ?? []) byDay.set(sample.day, sample);
-  return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day));
-}
-
-function statusSeries() {
-  const step = statusPeriod === 'week' ? 7 : 1;
-  const limit = statusPeriod === 'week' ? 8 : 14;
-  const bucket = day => statusPeriod === 'week' ? mondayKey(day) : day;
-  const saved = new Map(dailySamples.map(sample => [bucket(sample.day), sample]));
-  const key = calendarDate(bucket(dailySamples.at(-1).day));
-  const first = bucket(dailySamples[0].day);
-  const points = [];
-  for (let i = 0; i < limit; i++) {
-    const period = key.toISOString().slice(0, 10);
-    if (period < first) break;
-    points.push({ key: period, ...saved.get(period) });
-    key.setUTCDate(key.getUTCDate() - step);
-  }
-  return points.reverse();
-}
-
-function statusValue(point) {
-  if (statusMetric === 'count') return point.count ?? null;
-  if (statusMetric === 'debt') return point.debt ?? null;
-  return Number.isFinite(point.count) && point.workingBase > 0 ? 100 * point.count / point.workingBase : null;
-}
-
-function previousCalendarSample(point) {
-  if (!point?.day) return null;
-  const previous = calendarDate(point.day);
-  previous.setUTCDate(previous.getUTCDate() - 1);
-  const key = previous.toISOString().slice(0, 10);
-  return dailySamples.find(sample => sample.day === key) ?? null;
-}
-
-function formatCountDelta(change) {
-  return signed.format(change).replace('-', '−');
-}
-
-function formatDebtDelta(change) {
-  const sign = change > 0 ? '+' : change < 0 ? '−' : '';
-  return `${sign}${money.format(Math.abs(change))} ₽`;
-}
-
-function formatShareDelta(change) {
-  const sign = change > 0 ? '+' : change < 0 ? '−' : '';
-  return `${sign}${decimal.format(Math.abs(change))} п.п.`;
-}
-
-function statusTooltipLines(point) {
-  const value = statusValue(point);
-  if (value === null) return { primary: 'За этот период замера нет.', secondary: '' };
-  const previous = previousCalendarSample(point);
-  if (statusMetric === 'count') {
-    const delta = previous && Number.isFinite(previous.count) ? value - previous.count : null;
-    const suffix = Number.isFinite(delta) ? ` (${formatCountDelta(delta)})` : '';
-    return { primary: `В payment_error · ${integer.format(value)}${suffix}`, secondary: '' };
-  }
-  if (statusMetric === 'debt') {
-    const debtDelta = previous && Number.isFinite(previous.debt) ? value - previous.debt : null;
-    const debtSuffix = Number.isFinite(debtDelta) ? ` (${formatDebtDelta(debtDelta)})` : '';
-    let secondary = '';
-    if (point.oldDebt != null) {
-      const oldDelta = previous && Number.isFinite(previous.oldDebt)
-        ? point.oldDebt - previous.oldDebt : null;
-      const oldSuffix = Number.isFinite(oldDelta) ? ` (${formatDebtDelta(oldDelta)})` : '';
-      secondary = `Долг старше семи дней · ${formatDebt(point.oldDebt)}${oldSuffix}`;
-    }
-    return {
-      primary: `Весь долг · ${formatDebt(value)}${debtSuffix}`,
-      secondary,
-    };
-  }
-  const share = shareWithCounts(point.count, point.workingBase);
-  const previousShare = previous && Number.isFinite(previous.count) && previous.workingBase > 0
-    ? 100 * previous.count / previous.workingBase : null;
-  const shareDelta = previousShare !== null ? value - previousShare : null;
-  const suffix = Number.isFinite(shareDelta) ? ` (${formatShareDelta(shareDelta)})` : '';
-  return { primary: `${share}${suffix}`, secondary: '' };
-}
-
-function describeStatus(point) {
-  const { primary, secondary } = statusTooltipLines(point);
-  return secondary ? `${primary}. ${secondary}` : primary;
-}
-
-function axisCeiling(maximum) {
-  const roughStep = Math.max(1, maximum / 4);
-  const magnitude = 10 ** Math.floor(Math.log10(roughStep));
-  const step = [1, 2, 2.5, 5, 10].find(size => size * magnitude >= roughStep);
-  return step * magnitude * 4;
-}
-
-function chartValueLabel(value) {
-  if (statusMetric === 'share') return `${decimal.format(value)} %`;
-  if (statusMetric === 'debt') return value ? `${decimal.format(value / 1000)} тыс.` : '0';
-  return integer.format(value);
-}
-
-function labelOverlaps(box, other) {
-  return box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top;
-}
-
-function seriesLabelBox(text, x, y, textWidth) {
-  const width = textWidth + 6;
-  const height = 15;
-  return {
-    left: x - width / 2, right: x + width / 2, top: y - height / 2, bottom: y + height / 2, text, x, y,
-  };
-}
-
-function drawSeriesLabels(context, values, xAt, yAt, color, fontFamily, bounds, occupied) {
-  context.font = `600 11px ${fontFamily}`;
-  context.textAlign = 'center';
-  context.textBaseline = 'middle';
-  context.lineJoin = 'round';
-  const active = statusPoints.findIndex(point => point.key === (hoveredStatus ?? selectedStatus));
-  const order = [];
-  if (active >= 0) order.push(active);
-  for (let index = values.length - 1; index >= 0; index -= 1) {
-    if (index !== active) order.push(index);
-  }
-  const placed = [];
-  for (const index of order) {
-    const value = values[index];
-    if (value === null) continue;
-    const text = chartValueLabel(value);
-    const textWidth = context.measureText(text).width;
-    const cx = xAt(index);
-    const cy = yAt(value);
-    const box = [seriesLabelBox(text, cx, cy - 16, textWidth), seriesLabelBox(text, cx, cy + 16, textWidth)]
-      .find(candidate => candidate.left >= bounds.left && candidate.right <= bounds.right
-        && candidate.top >= bounds.top && candidate.bottom <= bounds.bottom
-        && occupied.every(other => !labelOverlaps(candidate, other)));
-    if (!box) continue;
-    occupied.push(box);
-    placed.push(box);
-  }
-  for (const box of placed) {
-    context.lineWidth = 4;
-    context.strokeStyle = bounds.halo;
-    context.strokeText(box.text, box.x, box.y);
-    context.fillStyle = color;
-    context.fillText(box.text, box.x, box.y);
-  }
-}
-
-function drawSeries(context, values, x, y, color, dashed = false) {
-  context.strokeStyle = color;
-  context.fillStyle = color;
-  context.lineWidth = 2.5;
-  context.setLineDash(dashed ? [5, 4] : []);
-  context.beginPath();
-  let previous = null;
-  values.forEach((value, index) => {
-    if (value !== null) {
-      if (previous === null) context.moveTo(x(index), y(value));
-      else context.lineTo(x(index), y(value));
-    }
-    previous = value;
-  });
-  context.stroke();
-  context.setLineDash([]);
-  values.forEach((value, index) => {
-    if (value === null) return;
-    context.beginPath();
-    context.arc(x(index), y(value), 3, 0, 2 * Math.PI);
-    context.fill();
-  });
-}
-
-function drawChart() {
-  const width = canvas.clientWidth;
-  const height = canvas.clientHeight;
-  if (!statusPoints.length || !width || !height) return;
-  const density = window.devicePixelRatio || 1;
-  canvas.width = Math.round(width * density);
-  canvas.height = Math.round(height * density);
-  const context = canvas.getContext('2d');
-  context.scale(density, density);
-  const styles = getComputedStyle(chartFrame);
-  const color = token => styles.getPropertyValue(token).trim();
-  const values = statusPoints.map(statusValue);
-  const older = statusMetric === 'debt' ? statusPoints.map(point => point.oldDebt ?? null) : [];
-  const ceiling = axisCeiling(Math.max(0, ...values, ...older));
-  const left = statusList.offsetLeft;
-  const right = left + statusList.clientWidth;
-  const step = (right - left) / statusPoints.length;
-  const top = 18;
-  const bottom = height - 26;
-  const x = index => left + (index + 0.5) * step;
-  const y = value => bottom - value / ceiling * (bottom - top);
-  const activeIndex = statusPoints.findIndex(point => point.key === (hoveredStatus ?? selectedStatus));
-  if (activeIndex >= 0) {
-    context.fillStyle = color('--pending');
-    context.fillRect(left + activeIndex * step, top, step, bottom - top);
-  }
-  context.font = `12px ${styles.fontFamily}`;
-  context.textBaseline = 'middle';
-  context.textAlign = 'right';
-  for (let tick = 0; tick <= 4; tick++) {
-    const value = ceiling * tick / 4;
-    context.beginPath();
-    context.strokeStyle = color('--rule');
-    context.moveTo(left, y(value));
-    context.lineTo(right, y(value));
-    context.stroke();
-    context.fillStyle = color('--muted');
-    const label = statusMetric === 'share' ? `${decimal.format(value)} %`
-      : statusMetric === 'debt' ? `${decimal.format(value / 1000)} тыс.` : integer.format(value);
-    context.fillText(label, left - 7, y(value));
-  }
-  drawSeries(context, values, x, y, color('--chart-line'));
-  if (older.length) drawSeries(context, older, x, y, color('--decrease'), true);
-  const occupied = [];
-  for (const series of [values, older]) {
-    series.forEach((value, index) => {
-      if (value === null) return;
-      const cx = x(index);
-      const cy = y(value);
-      occupied.push({ left: cx - 5, right: cx + 5, top: cy - 5, bottom: cy + 5 });
-    });
-  }
-  const labelBounds = { left: 2, right: width - 2, top: 1, bottom: height - 20, halo: color('--surface') };
-  drawSeriesLabels(context, values, x, y, color('--chart-line'), styles.fontFamily, labelBounds, occupied);
-  if (older.length) drawSeriesLabels(context, older, x, y, color('--decrease'), styles.fontFamily, labelBounds, occupied);
-  context.font = `12px ${styles.fontFamily}`;
-  context.textAlign = 'center';
-  context.textBaseline = 'middle';
-  context.fillStyle = color('--muted');
-  statusPoints.forEach((point, index) => {
-    context.fillText(weekDay.format(calendarDate(point.key)), x(index), height - 11);
-  });
-}
-
-function showTooltip(control, point) {
-  hoveredStatus = point.key;
-  const { primary, secondary } = statusTooltipLines(point);
-  document.getElementById('tooltip-week').textContent = statusRange(point.key);
-  document.getElementById('tooltip-count').textContent = primary;
-  const extra = document.getElementById('tooltip-extra');
-  extra.textContent = secondary;
-  extra.hidden = !secondary;
-  tooltip.hidden = false;
-  const left = statusList.offsetLeft + control.offsetLeft + (control.offsetWidth - tooltip.offsetWidth) / 2;
-  const min = chart.scrollLeft + 6;
-  const max = Math.max(min, chart.scrollLeft + chart.clientWidth - tooltip.offsetWidth - 6);
-  tooltip.style.left = `${Math.max(min, Math.min(left, max))}px`;
-  drawChart();
-}
-
-function hideTooltip() {
-  tooltip.hidden = true;
-  hoveredStatus = undefined;
-  drawChart();
-}
-
-function selectStatus(point) {
-  if (!point) return;
-  selectedStatus = point.key;
-  for (const control of statusList.children) {
-    control.setAttribute('aria-pressed', String(control.dataset.period === selectedStatus));
-  }
-  drawChart();
-}
-
-function renderStatus() {
-  statusPoints = statusSeries();
-  const observed = statusPoints.filter(point => statusValue(point) !== null);
-  chart.hidden = !observed.length;
-  document.getElementById('debt-legend').hidden = statusMetric !== 'debt' || chart.hidden;
-  document.getElementById('chart-empty').hidden = !chart.hidden;
-  const metricCaption = {
-    share: 'Доля от салонов в active + payment_error.',
-    count: 'Количество салонов в payment_error.',
-    debt: 'Сумма долга в рублях.',
-  }[statusMetric];
-  document.getElementById('trend-caption').textContent = statusPeriod === 'week'
-    ? `${metricCaption} За неделю показан последний замер.` : metricCaption;
-  chartFrame.style.minWidth = `${Math.max(310, statusPoints.length * 43 + 80)}px`;
-  tooltip.hidden = true;
-  hoveredStatus = undefined;
-  const buttons = statusPoints.map(point => {
-    const control = document.createElement('button');
-    control.className = 'week';
-    control.type = 'button';
-    control.dataset.period = point.key;
-    control.setAttribute('aria-label', `${statusRange(point.key)} · ${describeStatus(point)}`);
-    control.addEventListener('pointerenter', () => showTooltip(control, point));
-    control.addEventListener('pointerleave', hideTooltip);
-    control.addEventListener('focus', () => showTooltip(control, point));
-    control.addEventListener('blur', hideTooltip);
-    control.addEventListener('keydown', event => { if (event.key === 'Escape') hideTooltip(); });
-    control.addEventListener('click', () => selectStatus(point));
-    return control;
-  });
-  statusList.replaceChildren(...buttons);
-  selectStatus(statusPoints.find(point => point.key === selectedStatus) ?? observed.at(-1) ?? statusPoints.at(-1));
 }
 
 function formatChange(change) {
@@ -674,7 +328,7 @@ function renderTransitionSalonRows(tbody, rows, list) {
     pays.textContent = DashboardRuntime.formatCount(salon.successPays);
     const debt = document.createElement('td');
     debt.className = 'num-cell';
-    debt.textContent = formatDebt(salon.debt);
+    debt.textContent = DashboardRuntime.formatDebt(salon.debt);
     const contact = document.createElement('td');
     contact.textContent = salon.contactName ?? '—';
     const phone = document.createElement('td');
@@ -812,23 +466,6 @@ function handleTransitionSort(event) {
   if (selected) renderTransitionBreakdown(selected);
 }
 
-function connectChartSwitch(id, attribute, select) {
-  const buttons = document.getElementById(id).querySelectorAll(`[data-${attribute}]`);
-  for (const button of buttons) {
-    button.addEventListener('click', () => {
-      for (const option of buttons) option.setAttribute('aria-pressed', String(option === button));
-      select(button.dataset[attribute]);
-      if (dailySamples) renderStatus();
-    });
-  }
-}
-
-connectChartSwitch('status-period', 'period', period => {
-  if (statusPeriod !== period) selectedStatus = undefined;
-  statusPeriod = period;
-});
-connectChartSwitch('status-metric', 'metric', metric => { statusMetric = metric; });
-
 const flowPeriodButtons = document.getElementById('flow-period').querySelectorAll('[data-period]');
 for (const button of flowPeriodButtons) {
   button.addEventListener('click', () => {
@@ -928,11 +565,9 @@ function renderReasons(reasons = reasonSnapshot.reasons, total = reasonSnapshot.
     const count = document.createElement('td');
     count.textContent = integer.format(salons);
     const share = document.createElement('td');
-    share.textContent = reasonSnapshot.total
-      ? `${percent.format(100 * salons / reasonSnapshot.total)} %`
-      : '—';
+    share.textContent = DashboardRuntime.formatShare(salons, reasonSnapshot.total);
     const debtCell = document.createElement('td');
-    debtCell.textContent = formatDebt(debt ?? 0);
+    debtCell.textContent = DashboardRuntime.formatDebt(debt ?? 0);
     row.append(count, share, debtCell);
     return row;
   });
@@ -985,7 +620,7 @@ function renderAges(bands = ageSnapshot) {
     body.replaceChildren(...sorted.map(band => {
       const row = queueActionRow(band.label, 'age', band.key);
       row.insertCell().textContent = integer.format(band.count);
-      row.insertCell().textContent = band.knownBalances ? formatDebt(band.debt) : '—';
+      row.insertCell().textContent = band.knownBalances ? DashboardRuntime.formatDebt(band.debt) : '—';
       return row;
     }));
   }
@@ -1035,11 +670,6 @@ function appendSalonDetail(cell, value) {
   detail.className = 'salon-detail';
   detail.textContent = value;
   cell.append(detail);
-}
-
-function formatDebt(debt) {
-  if (debt === null || debt === undefined) return '—';
-  return `${money.format(debt)} ₽`;
 }
 
 function hasEntryHistoryFields(salon) {
@@ -1360,7 +990,7 @@ function renderSalons() {
     cycles.textContent = integer.format(salon.cycles || 0);
     const debt = document.createElement('td');
     debt.className = 'num-cell';
-    debt.textContent = formatDebt(salon.debt);
+    debt.textContent = DashboardRuntime.formatDebt(salon.debt);
     const contact = document.createElement('td');
     contact.textContent = salon.contactName ?? '—';
     const phone = document.createElement('td');
@@ -1374,8 +1004,7 @@ function renderSalons() {
       phone.textContent = label ?? '—';
     }
     if (salon.phoneSource === 'organization') appendSalonDetail(phone, 'Общий номер салона');
-    const address = document.createElement('td');
-    address.textContent = salon.address ?? '—';
+    const address = DashboardRuntime.createSalonAddressCell(salon.address);
     const organizationId = document.createElement('td');
     organizationId.className = 'org-id';
     organizationId.textContent = salon.organizationId ?? '—';
@@ -1412,7 +1041,7 @@ function handleSalonsDownload() {
   const salons = filteredSalons();
   const headers = [
     'Салон', 'Город', 'Статус', 'Причина ошибки', 'Тариф', 'Дней в статусе', 'Раз за 30 дней',
-    'Полных циклов', 'Группа', 'Качество истории', 'Автосписание', 'Успешных оплат', 'Долг',
+    'Полных циклов', 'Группа', 'Качество истории', 'Авто списание', 'Успешных оплат', 'Долг',
     'Контактное лицо', 'Телефон', 'Источник телефона', 'Адрес', 'organization_id',
   ];
   const lines = [headers.map(header => csvCell(header)).join(';')];
@@ -1432,14 +1061,6 @@ function handleSalonsDownload() {
   DashboardRuntime.downloadCsv(lines, `payment-error-${exportDate.format(date)}.csv`);
 }
 
-function shareText(count, denominator) {
-  return denominator > 0 ? `${percent.format(100 * count / denominator)} %` : '—';
-}
-
-function shareWithCounts(count, denominator) {
-  return denominator > 0 ? `${integer.format(count)} / ${integer.format(denominator)} · ${shareText(count, denominator)}` : '—';
-}
-
 function displayReport(data) {
   const { snapshot, summary, paymentError } = data;
   const date = new Date(snapshot);
@@ -1447,7 +1068,6 @@ function displayReport(data) {
   time.dateTime = date.toISOString();
   time.textContent = DashboardRuntime.formatDataAsOf(date);
   const total = summary.payment_error;
-  statusData = paymentError;
   journalDays = paymentError.journalDays ?? [];
   selectedFlow = undefined;
   transitionFilter = { side: null, status: null };
@@ -1455,18 +1075,13 @@ function displayReport(data) {
   const queueSalons = salons.filter(salon => salonStatusKey(salon) === 'payment_error');
   const bands = partitionSalonsByAge(queueSalons);
   const debt = paymentError.metrics?.debt ?? bands.reduce((sum, band) => sum + band.debt, 0);
-  const long = bands.filter(band => band.key.startsWith('week-'));
-  const oldDebt = paymentError.metrics?.oldDebt ?? long.reduce((sum, band) => sum + band.debt, 0);
   document.getElementById('current-count').textContent = integer.format(total);
-  document.getElementById('current-all-share').textContent = `${shareText(total, summary.total)} от всех салонов`;
-  document.getElementById('current-working-share').textContent = shareText(total, summary.active + total);
-  document.getElementById('debt-total').textContent = formatDebt(debt);
-  dailySamples = availableSamples(data, {
-    day: exportDate.format(date), snapshot, count: total, workingBase: summary.active + total, debt, oldDebt,
-  });
+  document.getElementById('current-all-share').textContent = `${DashboardRuntime.formatShare(total, summary.total)} от всех салонов`;
+  document.getElementById('current-working-share').textContent = DashboardRuntime.formatShare(total, summary.active + total);
+  document.getElementById('debt-total').textContent = DashboardRuntime.formatDebt(debt);
   report.hidden = false;
+  statusTrend.setSnapshot(data);
   renderFlows();
-  renderStatus();
   renderAges(bands);
   renderReasons(paymentError.reasons, total);
   entryHistoryAvailable = queueSalons.length === 0 || queueSalons.some(hasEntryHistoryFields);
@@ -1536,6 +1151,4 @@ salonNext.addEventListener('click', () => {
 for (const button of salonSortButtons) button.addEventListener('click', handleSalonSort);
 for (const button of reasonSortButtons) button.addEventListener('click', handleReasonSort);
 for (const button of ageSortButtons) button.addEventListener('click', handleAgeSort);
-new ResizeObserver(drawChart).observe(chartFrame);
-chart.addEventListener('scroll', hideTooltip);
 refreshReport(true);

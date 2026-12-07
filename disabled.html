@@ -15,19 +15,10 @@
       --chart-line: var(--status-disabled);
       --status: var(--status-disabled);
     }
-    .salon-table { min-width: 110rem; }
-    .salon-col-name { width: 12%; }
-    .salon-col-crm { width: 8%; }
-    .salon-col-tariff { width: 7%; }
-    .salon-col-days { width: 7%; }
-    .salon-col-priority { width: 8%; }
-    .salon-col-origin { width: 9%; }
-    .salon-col-pays { width: 10%; }
-    .salon-col-employees { width: 9%; }
-    .salon-col-contact { width: 8%; }
-    .salon-col-phone { width: 8%; }
-    .salon-col-address { width: 8%; }
-    .salon-col-id { width: 20rem; }
+    .salon-table { min-width: 118rem; }
+    .salon-col-priority { width: 7%; }
+    .salon-col-origin { width: 8%; }
+    .salon-col-employees { width: 8%; }
   </style>
 </head>
 <body>
@@ -58,11 +49,11 @@
       <div class="kpi-grid">
         <section class="panel current" aria-labelledby="kpi-total-label">
           <strong id="current-count">—</strong>
-          <span id="kpi-total-label">Отключено сейчас</span>
+          <span id="kpi-total-label">В disabled сейчас</span>
         </section>
         <section class="panel current" aria-labelledby="kpi-median-label">
           <strong id="median-days">—</strong>
-          <span id="kpi-median-label">Медиана дней в отключении</span>
+          <span id="kpi-median-label">Медиана дней в disabled</span>
         </section>
         <section class="panel current" aria-labelledby="kpi-winback-label">
           <strong id="winbacks-count">—</strong>
@@ -73,6 +64,38 @@
           <span id="kpi-debt-label">Сумма долгов</span>
         </section>
       </div>
+
+      <section class="panel status-trend" data-status-trend aria-labelledby="status-title">
+        <div class="flow-header">
+          <h2 id="status-title">Динамика disabled</h2>
+          <div class="flow-controls" data-trend-period role="group" aria-label="Период графика">
+            <button class="flow-toggle" type="button" data-period="day" aria-pressed="true">По дням</button>
+            <button class="flow-toggle" type="button" data-period="week" aria-pressed="false">По неделям</button>
+          </div>
+        </div>
+        <div class="flow-controls trend-metrics" data-trend-metric role="group" aria-label="Показатель на графике">
+          <button class="flow-toggle" type="button" data-metric="share" aria-pressed="true">Доля</button>
+          <button class="flow-toggle" type="button" data-metric="count" aria-pressed="false">Салоны</button>
+          <button class="flow-toggle" type="button" data-metric="debt" aria-pressed="false">Долг</button>
+        </div>
+        <p class="hint" data-trend-caption></p>
+        <ul class="chart-legend" data-trend-debt-legend aria-label="Линии долга" hidden>
+          <li><span class="trend-line" aria-hidden="true"></span>Весь долг</li>
+          <li><span class="trend-line trend-line-old" aria-hidden="true"></span>Долг старше семи дней</li>
+        </ul>
+        <p class="hint" data-trend-empty hidden>За выбранный период замеров нет.</p>
+        <div class="chart-scroll" role="region" aria-labelledby="status-title" tabindex="0">
+          <div class="combo-frame">
+            <canvas class="combo-canvas" aria-hidden="true"></canvas>
+            <div class="weeks"></div>
+            <div class="chart-tooltip" role="tooltip" hidden>
+              <strong data-trend-tooltip-week></strong>
+              <span data-trend-tooltip-count></span>
+              <span data-trend-tooltip-extra hidden></span>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <section class="panel" aria-labelledby="winback-title">
         <div class="flow-header">
@@ -102,37 +125,9 @@
         <p class="week-detail" id="winback-detail" role="status"></p>
       </section>
 
-      <section class="panel" aria-labelledby="status-title">
-        <div class="flow-header">
-          <h2 id="status-title">Количество салонов в disabled</h2>
-          <div class="flow-controls" id="status-period" role="group" aria-label="Период количества салонов">
-            <button class="flow-toggle" type="button" data-period="day" aria-pressed="true">По дням</button>
-            <button class="flow-toggle" type="button" data-period="week" aria-pressed="false">По неделям</button>
-            <button class="flow-toggle" type="button" data-period="month" aria-pressed="false">По месяцам</button>
-          </div>
-        </div>
-        <ul class="chart-legend" id="chart-legend" aria-label="Легенда">
-          <li><span class="legend-area" aria-hidden="true"></span>Количество салонов</li>
-          <li><span class="legend-bars" aria-hidden="true"></span><span id="stock-delta-label">Дельта к прошлому дню</span></li>
-        </ul>
-        <p class="hint" id="chart-empty" hidden>Сохранённых срезов пока нет.</p>
-        <div class="chart-scroll" id="chart" role="region" aria-labelledby="status-title" tabindex="0">
-          <div class="combo-frame" id="combo-frame">
-            <canvas class="combo-canvas" id="combo-canvas" aria-hidden="true"></canvas>
-            <div class="weeks" id="weeks"></div>
-            <div class="chart-tooltip" id="chart-tooltip" role="tooltip" hidden>
-              <strong id="tooltip-week"></strong>
-              <span id="tooltip-count"></span>
-              <span id="tooltip-delta"></span>
-              <small id="tooltip-note"></small>
-            </div>
-          </div>
-        </div>
-      </section>
-
       <section class="panel" aria-labelledby="flows-title">
         <div class="flow-header">
-          <h2 id="flows-title">Включённые и отключённые салоны</h2>
+          <h2 id="flows-title">Входы и выходы disabled</h2>
           <div class="flow-controls" id="flow-period" role="group" aria-label="Период переходов">
             <button class="flow-toggle" type="button" data-period="day" aria-pressed="false">По дням</button>
             <button class="flow-toggle" type="button" data-period="week" aria-pressed="true">По неделям</button>
@@ -202,7 +197,7 @@
         <p class="hint" id="mix-empty" hidden>Салонов в этом статусе нет.</p>
         <div class="mix-grid" id="mix-grid">
           <div class="mix-block">
-            <h3 id="aging-title">Давность отключения</h3>
+            <h3 id="aging-title">Давность</h3>
             <div class="table-scroll">
               <table class="data-table data-table--metrics" id="aging-table" aria-labelledby="aging-title">
                 <thead>

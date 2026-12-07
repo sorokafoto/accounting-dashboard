@@ -10,11 +10,10 @@
   <script src="./accounting-status-charts.js"></script>
   <script src="./accounting-payment-error.js" defer></script>
   <style>
-    .trend-metrics { margin-top: 0.65rem; }
-    #combo-canvas { height: 14rem; }
-    #weeks { inset-inline: 4.25rem 0.75rem; }
-    .trend-line { width: 1rem; border-top: 2px solid var(--chart-line); }
-    .trend-line-old { border-top: 2px dashed var(--decrease); }
+    :root {
+      --chart-line: var(--status-payment-error);
+      --status: var(--status-payment-error);
+    }
     #transition-lists { margin-top: 0.85rem; }
     #transition-lists > summary {
       color: var(--accent); cursor: pointer; font-weight: 600;
@@ -24,23 +23,14 @@
     .salon-col-peer { width: 9%; }
     .salon-col-status { width: 9%; }
     .salon-col-attendance { width: 9%; }
-    .salon-table { min-width: 116rem; }
-    .salon-col-name { width: 14%; }
-    .salon-col-reason { width: 12%; }
-    .salon-col-tariff { width: 7%; }
-    .salon-col-days { width: 8%; }
-    .salon-col-entries { width: 9%; }
-    .salon-col-cycles { width: 8%; }
+    .salon-table { min-width: 122rem; }
+    .salon-col-reason { width: 11%; }
+    .salon-col-entries { width: 8%; }
+    .salon-col-cycles { width: 7%; }
     .salon-col-card { width: 5.75rem; }
     .salon-table .salon-col-card { padding-inline: 0.4rem; }
     .salon-col-card .sort-button { min-width: 0; }
     .salon-col-card .sort-label { min-width: 0; line-height: 1.15; }
-    .salon-col-pays { width: 9%; }
-    .salon-col-debt { width: 8%; }
-    .salon-col-contact { width: 10%; }
-    .salon-col-phone { width: 11%; }
-    .salon-col-address { width: 13%; }
-    .salon-col-id { width: 18rem; }
     .salon-col-entries .sort-button {
       white-space: normal;
       text-align: right;
@@ -90,33 +80,33 @@
         </section>
       </div>
 
-      <section class="panel" aria-labelledby="status-title">
+      <section class="panel status-trend" data-status-trend aria-labelledby="status-title">
         <div class="flow-header">
           <h2 id="status-title">Динамика payment_error</h2>
-          <div class="flow-controls" id="status-period" role="group" aria-label="Период графика">
+          <div class="flow-controls" data-trend-period role="group" aria-label="Период графика">
             <button class="flow-toggle" type="button" data-period="day" aria-pressed="true">По дням</button>
             <button class="flow-toggle" type="button" data-period="week" aria-pressed="false">По неделям</button>
           </div>
         </div>
-        <div class="flow-controls trend-metrics" id="status-metric" role="group" aria-label="Показатель на графике">
+        <div class="flow-controls trend-metrics" data-trend-metric role="group" aria-label="Показатель на графике">
           <button class="flow-toggle" type="button" data-metric="share" aria-pressed="true">Доля</button>
           <button class="flow-toggle" type="button" data-metric="count" aria-pressed="false">Салоны</button>
           <button class="flow-toggle" type="button" data-metric="debt" aria-pressed="false">Долг</button>
         </div>
-        <p class="hint" id="trend-caption"></p>
-        <ul class="chart-legend" id="debt-legend" aria-label="Линии долга" hidden>
+        <p class="hint" data-trend-caption></p>
+        <ul class="chart-legend" data-trend-debt-legend aria-label="Линии долга" hidden>
           <li><span class="trend-line" aria-hidden="true"></span>Весь долг</li>
           <li><span class="trend-line trend-line-old" aria-hidden="true"></span>Долг старше семи дней</li>
         </ul>
-        <p class="hint" id="chart-empty" hidden>За выбранный период замеров нет.</p>
-        <div class="chart-scroll" id="chart" role="region" aria-labelledby="status-title" tabindex="0">
-          <div class="combo-frame" id="combo-frame">
-            <canvas class="combo-canvas" id="combo-canvas" aria-hidden="true"></canvas>
-            <div class="weeks" id="weeks"></div>
-            <div class="chart-tooltip" id="chart-tooltip" role="tooltip" hidden>
-              <strong id="tooltip-week"></strong>
-              <span id="tooltip-count"></span>
-              <span id="tooltip-extra" hidden></span>
+        <p class="hint" data-trend-empty hidden>За выбранный период замеров нет.</p>
+        <div class="chart-scroll" role="region" aria-labelledby="status-title" tabindex="0">
+          <div class="combo-frame">
+            <canvas class="combo-canvas" aria-hidden="true"></canvas>
+            <div class="weeks"></div>
+            <div class="chart-tooltip" role="tooltip" hidden>
+              <strong data-trend-tooltip-week></strong>
+              <span data-trend-tooltip-count></span>
+              <span data-trend-tooltip-extra hidden></span>
             </div>
           </div>
         </div>
@@ -267,7 +257,7 @@
         <div class="table-scroll" role="region" aria-labelledby="reasons-title" tabindex="0">
           <table class="data-table data-table--metrics" id="reason-table" aria-labelledby="reasons-title">
             <thead><tr>
-              <th scope="col"><button class="sort-button" type="button" data-reason-sort="label">Причина<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+              <th scope="col"><button class="sort-button" type="button" data-reason-sort="label">Причина ошибки<span class="sort-icon" aria-hidden="true">↕</span></button></th>
               <th scope="col" aria-sort="descending"><button class="sort-button" type="button" data-reason-sort="salons">Салонов<span class="sort-icon" aria-hidden="true">↓</span></button></th>
               <th scope="col"><button class="sort-button" type="button" data-reason-sort="share">Доля салонов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
               <th scope="col"><button class="sort-button" type="button" data-reason-sort="debt">Долг<span class="sort-icon" aria-hidden="true">↕</span></button></th>

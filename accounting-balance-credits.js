@@ -330,6 +330,7 @@ function mount() {
   });
   refresh.addEventListener('click', () => load());
   new ResizeObserver(drawTrend).observe(frame);
+  window.addEventListener('dashboard:themechange', drawTrend);
   chart.addEventListener('scroll', hideTooltip);
   runtime.prepareStaticUi();
   load(true);

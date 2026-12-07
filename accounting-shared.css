@@ -23,6 +23,34 @@
   --outcome-partial-unknown: #a16207;
   --outcome-no-bookings: #64748b;
   --outcome-insufficient: #94a3b8;
+  --shadow: 23 37 33;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #1e1e1e;
+  --surface: #272727;
+  --ink: #c5c8c6;
+  --muted: #9a9b99;
+  --rule: #444444;
+  --accent: #9aa83a;
+  --accent-hover: #b3c24a;
+  --increase: #86b42b;
+  --decrease: #c4265e;
+  --pending: #303030;
+  --delta-neutral: #949494;
+  --chart-line: #6089b4;
+  --status-active: #6fbf8f;
+  --status-trial: #d0b344;
+  --status-disabled: #949494;
+  --status-sync-failed: #9872a2;
+  --status-payment-error: var(--decrease);
+  --outcome-has-visit: var(--status-active);
+  --outcome-no-visit: #ce6700;
+  --outcome-partial-unknown: #d0b344;
+  --outcome-no-bookings: #9a9b99;
+  --outcome-insufficient: #707070;
+  --shadow: 0 0 0;
 }
 
 body { margin: 0; background: var(--page); color: var(--ink); font: 1rem / 1.5 "Avenir Next", "Segoe UI", sans-serif; }
@@ -37,11 +65,18 @@ a { color: var(--accent); text-underline-offset: 0.2em; }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.2rem 0;
+  gap: 0.2rem 0.75rem;
   margin: 0 0 0.15rem;
   color: var(--muted);
   font-size: 0.75rem;
   line-height: 1.4;
+}
+.dash-nav-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0;
+  min-width: 0;
 }
 .dash-nav a,
 .dash-nav [aria-current="page"] {
@@ -55,13 +90,37 @@ a { color: var(--accent); text-underline-offset: 0.2em; }
   font-weight: 600;
   cursor: default;
 }
-.dash-nav > :not(:last-child)::after {
+.dash-nav-links > :not(:last-child)::after {
   content: "·";
   margin: 0 0.45rem;
   color: var(--rule);
   font-weight: 400;
   pointer-events: none;
 }
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-inline-start: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.theme-toggle:hover { color: var(--ink); }
+.theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.theme-toggle svg {
+  width: 1rem;
+  height: 1rem;
+  display: block;
+}
+.theme-toggle[aria-pressed="true"] .theme-icon-moon,
+.theme-toggle:not([aria-pressed="true"]) .theme-icon-sun { display: none; }
 .page-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem 1.5rem; margin: 0.75rem 0 1.25rem; }
 h1 { margin: 0; color: var(--accent); font: 600 clamp(1.75rem, 4.8vw, 3rem) / 1.12 Georgia, serif; letter-spacing: -0.025em; }
 .snapshot { margin: 0.65rem 0 0; color: var(--muted); font-size: 0.875rem; }
@@ -97,7 +156,7 @@ a.refresh-control { color: var(--surface); text-decoration: none; }
   position: absolute; inset: calc(100% + 0.45rem) auto auto 0;
   box-sizing: border-box; width: min(100%, 31rem); margin: 0; padding: 0.9rem;
   border: 1px solid var(--rule); border-radius: 0.625rem;
-  background: var(--surface); box-shadow: 0 10px 30px rgb(23 37 33 / 15%);
+  background: var(--surface); box-shadow: 0 10px 30px rgb(var(--shadow) / 15%);
 }
 .date-range-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; }
 .date-range-fields .filter-field { min-width: 0; font-size: 0.875rem; }
@@ -178,6 +237,13 @@ button.row-action:disabled { color: var(--muted); cursor: default; text-decorati
 .chart-scroll { margin-top: 0.35rem; overflow-x: auto; }
 .combo-frame { position: relative; }
 .combo-canvas { display: block; width: 100%; height: 21rem; }
+
+/* Канон панели динамики статуса (доля / салоны / долг). */
+.trend-metrics { margin-top: 0.65rem; }
+.status-trend .combo-canvas { height: 14rem; }
+.status-trend .weeks { inset-inline: 4.25rem 0.75rem; }
+.trend-line { width: 1rem; border-top: 2px solid var(--chart-line); }
+.trend-line-old { border-top: 2px dashed var(--decrease); }
 .weeks { position: absolute; inset: 0 3.25rem 1.65rem; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .week { padding: 0; border: 0; border-radius: 0.2rem; background: transparent; cursor: pointer; }
 .week:focus-visible { outline-offset: -2px; }
@@ -185,7 +251,7 @@ button.row-action:disabled { color: var(--muted); cursor: default; text-decorati
   position: absolute; top: 0.45rem; z-index: 1; display: grid; gap: 0.2rem;
   max-width: min(17rem, calc(100vw - 3.5rem)); padding: 0.55rem 0.7rem;
   border: 1px solid var(--rule); border-radius: 0.25rem; background: var(--surface); color: var(--ink);
-  box-shadow: 0 4px 14px rgb(23 37 33 / 12%); font-size: 0.8125rem; font-variant-numeric: tabular-nums; pointer-events: none;
+  box-shadow: 0 4px 14px rgb(var(--shadow) / 12%); font-size: 0.8125rem; font-variant-numeric: tabular-nums; pointer-events: none;
 }
 .chart-tooltip small { color: var(--muted); }
 .week-detail { margin: 0.75rem 0 0; padding: 0.6rem 0.75rem; background: var(--pending); font-size: 0.875rem; }
@@ -276,11 +342,22 @@ button.row-action:disabled { color: var(--muted); cursor: default; text-decorati
 .outcome-chain-mid { color: var(--muted); white-space: nowrap; }
 
 .salon-table { table-layout: fixed; }
+/* Канон общих колонок .salon-table — не дублировать ширины на страницах. */
+.salon-col-name { width: 13%; }
+.salon-col-crm { width: 9%; }
+.salon-col-tariff { width: 7%; }
+.salon-col-days { width: 7%; }
+.salon-col-contact { width: 9%; }
+.salon-col-phone { width: 10%; }
+.salon-col-address { width: 16%; }
+.salon-col-pays { width: 8%; }
+.salon-col-debt { width: 7%; }
+.salon-col-id { width: 20rem; }
 .salon-table .org-id {
   font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.8125rem;
   white-space: nowrap; overflow-wrap: normal;
 }
-.salon-table .quote-cell { white-space: pre-wrap; overflow-wrap: anywhere; }
+.quotes-table .quote-cell { white-space: pre-wrap; overflow-wrap: anywhere; }
 .sort-button {
   display: flex; align-items: center; width: 100%; min-height: 2.25rem; gap: 0.3em;
   padding: 0; border: 0; background: transparent; color: inherit; font: inherit; line-height: 1.25; text-align: inherit; cursor: pointer;
@@ -291,6 +368,13 @@ button.row-action:disabled { color: var(--muted); cursor: default; text-decorati
 .data-table--metrics th:where(:not(:first-child)) .sort-button { justify-content: flex-end; }
 .sort-icon { flex: 0 0 0.85em; text-align: center; }
 .salon-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.salon-address {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
 .salon-detail { display: block; color: var(--muted); font-size: 0.8125rem; font-weight: 400; }
 .salon-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.85rem; }
 .salon-page-info { color: var(--muted); font-size: 0.875rem; font-variant-numeric: tabular-nums; }

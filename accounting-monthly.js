@@ -38,7 +38,6 @@ const weekDay = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short
 const dateTick = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', timeZone: 'UTC' });
 const monthTick = new Intl.DateTimeFormat('ru-RU', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 const integer = new Intl.NumberFormat('ru-RU');
-const money = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const signed = new Intl.NumberFormat('ru-RU', { signDisplay: 'exceptZero' });
 const percent = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 const metricColumns = new Map([
@@ -156,7 +155,7 @@ function displaySummary(summary) {
     card.querySelector('.summary-value').textContent = integer.format(count);
     const share = card.querySelector('.summary-share');
     if (share) {
-      share.textContent = summary.total ? `${percent.format(100 * count / summary.total)} %` : '—';
+      share.textContent = DashboardRuntime.formatShare(count, summary.total);
     }
   }
 }
@@ -246,11 +245,6 @@ function debtTariffLabel(tariff) {
   return debtTariffLabels.get(tariff) ?? String(tariff);
 }
 
-function formatDebt(value) {
-  if (value === null || value === undefined) return '—';
-  return `${money.format(Number(value))} ₽`;
-}
-
 function debtSortValue(row) {
   const amount = Number(row.debt) || 0;
   if (debtSortKey === 'status') return debtStatusOrder[row.status] ?? 99;
@@ -307,7 +301,7 @@ function displayDebtTariff(debt = debtSnapshot) {
   totalRow.className = 'table-total';
   totalRow.innerHTML = [
     '<th scope="row">Всего</th>',
-    `<td>${formatDebt(total)}</td>`,
+    `<td>${DashboardRuntime.formatDebt(total)}</td>`,
     `<td>${DashboardRuntime.formatShare(total, total)}</td>`,
     `<td>${integer.format(totalSalons)}</td>`,
   ].join('');
@@ -326,7 +320,7 @@ function displayDebtTariff(debt = debtSnapshot) {
     const tr = document.createElement('tr');
     tr.innerHTML = [
       `<th scope="row">${debtTariffLabel(row.tariff)}</th>`,
-      `<td>${formatDebt(amount)}</td>`,
+      `<td>${DashboardRuntime.formatDebt(amount)}</td>`,
       `<td>${share}</td>`,
       `<td>${integer.format(Number(row.salonsWithDebt) || 0)}</td>`,
     ].join('');
@@ -371,7 +365,7 @@ function displayDebt(debt = debtSnapshot) {
   totalRow.className = 'table-total';
   totalRow.innerHTML = [
     '<th scope="row">Всего</th>',
-    `<td>${formatDebt(total)}</td>`,
+    `<td>${DashboardRuntime.formatDebt(total)}</td>`,
     `<td>${DashboardRuntime.formatShare(total, total)}</td>`,
     `<td>${integer.format(totalSalons)}</td>`,
   ].join('');
@@ -385,7 +379,7 @@ function displayDebt(debt = debtSnapshot) {
     const tr = document.createElement('tr');
     tr.innerHTML = [
       `<th scope="row">${statusCell}</th>`,
-      `<td>${formatDebt(amount)}</td>`,
+      `<td>${DashboardRuntime.formatDebt(amount)}</td>`,
       `<td>${share}</td>`,
       `<td>${integer.format(Number(row.salonsWithDebt) || 0)}</td>`,
     ].join('');
@@ -579,7 +573,7 @@ function drawDebtChart() {
   context.fillStyle = color('--accent');
   const labels = new Map();
   for (const index of new Set([observed.at(-1), peak, first])) {
-    const text = formatDebt(debtPoints[index].amount);
+    const text = DashboardRuntime.formatDebt(debtPoints[index].amount);
     const halfWidth = context.measureText(text).width / 2;
     const x = Math.min(Math.max(points[index].x, left + halfWidth), right - halfWidth);
     const start = x - halfWidth;
@@ -619,7 +613,7 @@ function describeDebtPoint(point) {
   const labels = debtPeriodLabels[debtPeriod];
   const source = debtSourceLabel(point);
   const sourceBit = source ? ` · ${source}` : '';
-  return `${debtPeriodRange(point)} · ${formatDebt(point.amount)} · ${labels.delta} ${formatChange(point.delta)}${sourceBit}`;
+  return `${debtPeriodRange(point)} · ${DashboardRuntime.formatDebt(point.amount)} · ${labels.delta} ${formatChange(point.delta)}${sourceBit}`;
 }
 
 function showDebtTooltip(control, point) {
@@ -628,7 +622,7 @@ function showDebtTooltip(control, point) {
   const source = debtSourceLabel(point);
   document.getElementById('debt-tooltip-amount').textContent = point.amount === null
     ? 'Долг —'
-    : `Долг ${formatDebt(point.amount)}${source ? ` (${source})` : ''}`;
+    : `Долг ${DashboardRuntime.formatDebt(point.amount)}${source ? ` (${source})` : ''}`;
   document.getElementById('debt-tooltip-delta').textContent =
     `${debtPeriodLabels[debtPeriod].delta} ${formatChange(point.delta)}`;
   document.getElementById('debt-tooltip-note').textContent = point.source === 'snapshot' && point.snapshot
@@ -754,6 +748,9 @@ if (debtFilterControls) {
 }
 
 window.addEventListener('resize', () => {
+  if (debtPoints.length) drawDebtChart();
+});
+window.addEventListener('dashboard:themechange', () => {
   if (debtPoints.length) drawDebtChart();
 });
 

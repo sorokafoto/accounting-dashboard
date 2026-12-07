@@ -2,16 +2,17 @@
 
 const { csvCell } = DashboardRuntime;
 
-const { statusLabel: originLabel, flowBuckets, sortBreakdownRows, fillBreakdownRows } = AccountingStatusCharts;
+const {
+  statusLabel: originLabel, flowBuckets, sortBreakdownRows, fillBreakdownRows, mountStatusTrend,
+} = AccountingStatusCharts;
 
 const refresh = document.getElementById('refresh');
 const refreshStatus = document.getElementById('refresh-status');
 const report = document.getElementById('report');
-const statusList = document.getElementById('weeks');
-const chart = document.getElementById('chart');
-const chartFrame = document.getElementById('combo-frame');
-const canvas = document.getElementById('combo-canvas');
-const tooltip = document.getElementById('chart-tooltip');
+const statusTrend = mountStatusTrend({
+  statusKey: 'sync_failed',
+  root: document.querySelector('[data-status-trend]'),
+});
 const agingRows = document.getElementById('aging-rows');
 const crmRows = document.getElementById('crm-rows');
 const originRows = document.getElementById('origin-rows');
@@ -52,22 +53,6 @@ const exportDate = new Intl.DateTimeFormat('sv-SE', {
   year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Moscow',
 });
 const weekDay = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', timeZone: 'UTC' });
-const monthTick = new Intl.DateTimeFormat('ru-RU', { month: 'short', year: '2-digit', timeZone: 'UTC' });
-const monthTitle = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-const statusLabels = {
-  week: {
-    delta: 'К прошлой неделе',
-    legend: 'Дельта к прошлой неделе',
-  },
-  day: {
-    delta: 'К прошлому дню',
-    legend: 'Дельта к прошлому дню',
-  },
-  month: {
-    delta: 'К прошлому месяцу',
-    legend: 'Дельта к прошлому месяцу',
-  },
-};
 const agingLabels = new Map([
   ['0-2', '0–2 дня'],
   ['3-7', '3–7 дней'],
@@ -78,11 +63,6 @@ const phoneSources = new Map([
   ['lead_main', 'Основной контакт (ОП)'],
   ['organization', 'Общий телефон салона'],
 ]);
-let selectedStatus;
-let hoveredStatus;
-let statusPoints = [];
-let statusData;
-let statusPeriod = 'day';
 let journalDays = [];
 let flowPeriod = 'day';
 let selectedFlow;
@@ -103,226 +83,6 @@ function weekRange(week) {
   const end = new Date(start);
   end.setUTCDate(end.getUTCDate() + 6);
   return `${weekDay.format(start)}–${weekDay.format(end)}${week.current ? ' (текущая неделя)' : ''}`;
-}
-
-function statusRange(point) {
-  if (statusPeriod === 'week') return weekRange(point);
-  if (statusPeriod === 'day') {
-    return weekDay.format(new Date(`${point.day}T00:00:00Z`)) + (point.current ? ' (сегодня)' : '');
-  }
-  const label = monthTitle.format(new Date(`${point.month}T00:00:00Z`));
-  return label + (point.current ? ' (текущий месяц)' : '');
-}
-
-function describeStatus(point) {
-  if (point.count === null) return `${statusRange(point)} · Среза нет`;
-  return `${statusRange(point)} · Салонов ${integer.format(point.count)} · ${statusLabels[statusPeriod].delta} ${formatChange(point.delta)}`;
-}
-
-function traceSegments(context, points, baseline, color) {
-  const segments = [[]];
-  for (const point of points) {
-    const segment = segments.at(-1);
-    if (point.y !== null) segment.push(point);
-    else if (segment.length) segments.push([]);
-  }
-  context.strokeStyle = color;
-  context.fillStyle = color;
-  context.lineWidth = 2.5;
-  for (const segment of segments.filter(points => points.length > 1)) {
-    const first = segment[0];
-    const last = segment.at(-1);
-    traceLine(context, segment);
-    context.lineTo(last.x, baseline);
-    context.lineTo(first.x, baseline);
-    context.closePath();
-    context.globalAlpha = 0.14;
-    context.fill();
-    context.globalAlpha = 1;
-    traceLine(context, segment);
-    context.stroke();
-  }
-}
-
-function axisCeiling(maximum) {
-  const roughStep = Math.max(1, maximum / 4);
-  const magnitude = 10 ** Math.floor(Math.log10(roughStep));
-  const step = [1, 2, 2.5, 5, 10].map(size => size * magnitude).find(size => size >= roughStep);
-  return step * 4;
-}
-
-function traceLine(context, points) {
-  context.beginPath();
-  context.moveTo(points[0].x, points[0].y);
-  for (let index = 1; index < points.length; index++) {
-    const before = points[index - 1];
-    const after = points[index];
-    const center = (before.x + after.x) / 2;
-    context.bezierCurveTo(center, before.y, center, after.y, after.x, after.y);
-  }
-}
-
-function drawChart() {
-  const width = canvas.clientWidth;
-  const height = canvas.clientHeight;
-  const observed = statusPoints.flatMap((week, index) => week.count === null ? [] : [index]);
-  if (!observed.length || !width || !height) return;
-
-  const density = window.devicePixelRatio || 1;
-  canvas.width = Math.round(width * density);
-  canvas.height = Math.round(height * density);
-  const context = canvas.getContext('2d');
-  context.scale(density, density);
-
-  const styles = getComputedStyle(chartFrame);
-  const color = token => styles.getPropertyValue(token).trim();
-  const normalFont = `12px ${styles.fontFamily}`;
-  const labelFont = `600 ${normalFont}`;
-  const left = statusList.offsetLeft;
-  const right = left + statusList.clientWidth;
-  const stepX = (right - left) / statusPoints.length;
-  const top = 25;
-  const bottom = height - 23;
-  const areaFloor = top + (bottom - top) * 2 / 3;
-  const barTop = areaFloor + 18;
-  const barBottom = bottom - 5;
-  const barZero = (barTop + barBottom) / 2;
-  const leftMax = axisCeiling(Math.max(...observed.map(index => statusPoints[index].count)));
-  const rightMax = axisCeiling(Math.max(...statusPoints.map(week => Math.abs(week.delta ?? 0))));
-  const areaY = amount => areaFloor - amount / leftMax * (areaFloor - top);
-  const barY = amount => barZero - amount / rightMax * (barBottom - barZero);
-  const points = statusPoints.map((week, index) => ({
-    x: left + (index + 0.5) * stepX, y: week.count === null ? null : areaY(week.count),
-  }));
-
-  const activeIndex = statusPoints.findIndex(week => week[statusPeriod] === (hoveredStatus ?? selectedStatus));
-  if (activeIndex >= 0) {
-    context.fillStyle = color('--pending');
-    context.fillRect(left + activeIndex * stepX, top, stepX, bottom - top);
-  }
-
-  context.font = normalFont;
-  context.textBaseline = 'middle';
-  context.textAlign = 'right';
-  for (let tick = 0; tick <= 4; tick++) {
-    const value = leftMax * tick / 4;
-    const y = areaY(value);
-    context.beginPath();
-    context.strokeStyle = color('--rule');
-    context.moveTo(left, y);
-    context.lineTo(right, y);
-    context.stroke();
-    context.fillStyle = color('--muted');
-    context.fillText(integer.format(value), left - 8, y);
-  }
-  context.textAlign = 'left';
-  if (statusPoints.some(week => week.delta !== null)) {
-    for (const value of [rightMax, 0, -rightMax]) {
-      context.fillText(formatChange(value), right + 8, barY(value));
-    }
-  }
-
-  const lineColor = color('--chart-line');
-  traceSegments(context, points, areaFloor, lineColor);
-  const first = observed[0];
-  const peak = observed.reduce((best, index) => statusPoints[index].count >= statusPoints[best].count ? index : best, first);
-  const labeled = new Set([first, peak, observed.at(-1)]);
-  context.textAlign = 'center';
-  context.font = labelFont;
-  for (const index of observed) {
-    const point = points[index];
-    context.beginPath();
-    context.arc(point.x, point.y, labeled.has(index) ? 3 : 2, 0, 2 * Math.PI);
-    context.fill();
-    if (labeled.has(index)) context.fillText(integer.format(statusPoints[index].count), point.x, point.y - 11);
-  }
-
-  const barWidth = Math.min(38, stepX * 0.47);
-  statusPoints.forEach((week, index) => {
-    const { x } = points[index];
-    if (week.delta !== null) {
-      const y = barY(week.delta);
-      context.fillStyle = color(week.delta > 0 ? '--increase' : week.delta < 0 ? '--decrease' : '--muted');
-      context.fillRect(x - barWidth / 2, Math.min(y, barZero), barWidth, Math.max(1, Math.abs(y - barZero)));
-      context.font = labelFont;
-      context.fillText(formatChange(week.delta), x, Math.min(y, barZero) - 9);
-    }
-    context.font = normalFont;
-    context.fillStyle = color('--muted');
-    const date = new Date(`${week[statusPeriod]}T00:00:00Z`);
-    const label = statusPeriod === 'month'
-      ? monthTick.format(date).replace(/\s*г\.$/, '')
-      : weekDay.format(date);
-    context.fillText(label + (week.current ? '*' : ''), x, height - 10);
-  });
-}
-
-function showTooltip(control, week) {
-  hoveredStatus = week[statusPeriod];
-  document.getElementById('tooltip-week').textContent = statusRange(week);
-  document.getElementById('tooltip-count').textContent = `Салонов ${week.count === null ? '—' : integer.format(week.count)}`;
-  document.getElementById('tooltip-delta').textContent = `${statusLabels[statusPeriod].delta} ${formatChange(week.delta)}`;
-  document.getElementById('tooltip-note').textContent = week.snapshot
-    ? DashboardRuntime.formatDataAsOf(new Date(week.snapshot)) : 'За этот период среза нет.';
-  tooltip.hidden = false;
-  const target = statusList.offsetLeft + control.offsetLeft + control.offsetWidth / 2;
-  const min = chart.scrollLeft + 6;
-  const max = chart.scrollLeft + chart.clientWidth - tooltip.offsetWidth - 6;
-  tooltip.style.left = `${Math.max(min, Math.min(target - tooltip.offsetWidth / 2, max))}px`;
-  drawChart();
-}
-
-function hideTooltip() {
-  tooltip.hidden = true;
-  hoveredStatus = undefined;
-  drawChart();
-}
-
-function statusSeries() {
-  if (statusPeriod === 'day') return statusData.days;
-  if (statusPeriod === 'month') return statusData.months;
-  return statusData.weeks;
-}
-
-function renderStatus() {
-  statusPoints = statusSeries() ?? [];
-  document.getElementById('stock-delta-label').textContent = statusLabels[statusPeriod].legend;
-  chart.hidden = !statusPoints.some(week => week.count !== null);
-  document.getElementById('chart-legend').hidden = chart.hidden;
-  document.getElementById('chart-empty').hidden = !chart.hidden;
-  const step = statusPeriod === 'day' ? 44 : 52;
-  chartFrame.style.minWidth = `${Math.max(440, statusPoints.length * step + 104)}px`;
-  tooltip.hidden = true;
-  hoveredStatus = undefined;
-
-  const buttons = statusPoints.map(week => {
-    const control = document.createElement('button');
-    control.className = 'week';
-    control.type = 'button';
-    control.dataset.period = week[statusPeriod];
-    control.setAttribute('aria-label', describeStatus(week));
-    control.addEventListener('pointerenter', () => showTooltip(control, week));
-    control.addEventListener('pointerleave', hideTooltip);
-    control.addEventListener('focus', () => showTooltip(control, week));
-    control.addEventListener('blur', hideTooltip);
-    control.addEventListener('keydown', event => { if (event.key === 'Escape') hideTooltip(); });
-    control.addEventListener('click', () => {
-      selectStatus(week);
-      showTooltip(control, week);
-    });
-    return control;
-  });
-  statusList.replaceChildren(...buttons);
-  const selected = statusPoints.find(week => week[statusPeriod] === selectedStatus) ?? statusPoints.at(-1);
-  if (selected) selectStatus(selected);
-}
-
-function selectStatus(week) {
-  selectedStatus = week[statusPeriod];
-  for (const control of statusList.children) {
-    control.setAttribute('aria-pressed', String(control.dataset.period === selectedStatus));
-  }
-  drawChart();
 }
 
 function updateFlowSortIndicators() {
@@ -429,12 +189,6 @@ function connectPeriodSwitch(id, select) {
   }
 }
 
-connectPeriodSwitch('status-period', period => {
-  if (statusPeriod !== period) selectedStatus = undefined;
-  statusPeriod = period;
-  renderStatus();
-});
-
 connectPeriodSwitch('flow-period', period => {
   flowPeriod = period;
   renderFlows();
@@ -516,7 +270,7 @@ function renderShareTable(table, rows, total) {
     const count = document.createElement('td');
     count.textContent = integer.format(row.salons);
     const share = document.createElement('td');
-    share.textContent = total ? `${percent.format(100 * row.salons / total)} %` : '—';
+    share.textContent = DashboardRuntime.formatShare(row.salons, total);
     item.append(name, count, share);
     return item;
   });
@@ -725,8 +479,7 @@ function renderSalons() {
       phone.textContent = label ?? '—';
     }
     if (salon.phoneSource === 'organization') appendSalonDetail(phone, 'Общий номер салона');
-    const address = document.createElement('td');
-    address.textContent = salon.address ?? '—';
+    const address = DashboardRuntime.createSalonAddressCell(salon.address);
     const organizationId = document.createElement('td');
     organizationId.className = 'org-id';
     organizationId.textContent = salon.organizationId ?? '—';
@@ -778,8 +531,7 @@ function displayReport(data) {
   document.getElementById('aged-count').textContent = integer.format(syncFailed.aged8Plus ?? 0);
   document.getElementById('median-days').textContent = formatMedianDays(syncFailed.medianDays);
   report.hidden = false;
-  statusData = syncFailed;
-  renderStatus();
+  statusTrend.setSnapshot(data);
   journalDays = syncFailed.journalDays ?? [];
   renderFlows();
   renderMix(syncFailed, total);
@@ -818,6 +570,4 @@ for (const button of salonSortButtons) button.addEventListener('click', handleSa
 for (const button of outcomeSortButtons) button.addEventListener('click', handleOutcomeSort);
 for (const button of mixSortButtons) button.addEventListener('click', handleMixSort);
 for (const button of flowSortButtons) button.addEventListener('click', handleFlowSort);
-new ResizeObserver(drawChart).observe(chartFrame);
-chart.addEventListener('scroll', hideTooltip);
 refreshReport(true);

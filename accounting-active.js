@@ -63,7 +63,6 @@ const flowSortState = {
 const pathOutcomeRows = document.getElementById('path-outcome-rows');
 const pathOutcomeSortButtons = Array.from(document.querySelectorAll('[data-path-outcome-sort]'));
 const integer = new Intl.NumberFormat('ru-RU');
-const money = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
 const salonCollator = new Intl.Collator('ru-RU', { numeric: true, sensitivity: 'base' });
 const signed = new Intl.NumberFormat('ru-RU', { signDisplay: 'exceptZero' });
 const percent = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -215,8 +214,7 @@ function formatChange(change) {
 }
 
 function formatMoney(value) {
-  if (value === null || value === undefined) return '—';
-  return `${money.format(value)} ₽`;
+  return DashboardRuntime.formatDebt(value);
 }
 
 function tariffLabel(tariff) {
@@ -808,7 +806,7 @@ function renderSegmentTable(table, rows, total) {
     const count = document.createElement('td');
     count.textContent = integer.format(row.salons);
     const share = document.createElement('td');
-    share.textContent = total ? `${percent.format(100 * row.salons / total)} %` : '—';
+    share.textContent = DashboardRuntime.formatShare(row.salons, total);
     item.append(name, count, share);
     if (table !== 'branches') {
       const revenue = document.createElement('td');
@@ -1830,7 +1828,7 @@ function handleSalonsDownload() {
   const { date } = salonSnapshot;
   const salons = listedSalons();
   const headers = [
-    'Салон', 'Город', 'CRM', 'CRM id', 'Тариф', 'Сотрудников', 'Дней в active',
+    'Салон', 'Город', 'CRM', 'CRM id', 'Тариф', 'Сотрудников', 'Дней в статусе',
     'Дней с подключения', 'Специализация', 'Исход', 'Записи Алики', 'Визиты Алики',
     'Визиты салона 28д', 'Цена по прайсу', 'Оплаты за 28 дней', 'Число оплат за 28 дней',
     'Выручка всё время', 'Success всё время', 'Долг', 'Адрес', 'organization_id', 'Точек в сети',
@@ -1956,6 +1954,9 @@ for (const button of document.querySelectorAll('#tenure-mode [data-tenure-mode]'
   });
 }
 window.addEventListener('resize', () => {
+  if (!report.hidden) drawChart();
+});
+window.addEventListener('dashboard:themechange', () => {
   if (!report.hidden) drawChart();
 });
 refreshReport(true);
