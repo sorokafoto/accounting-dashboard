@@ -5,46 +5,46 @@
   "slots": [
     {
       "id": "p1",
-      "salt": "8sLeHXtjqcagE1pLfFkexA==",
+      "salt": "idlQ5yw4gYpT8S4JgUndrQ==",
       "wrapped": {
         "v": 1,
         "alg": "AES-GCM",
-        "iv": "Gh0qtOhSrKBdoQCG",
-        "ciphertext": "xYmqjk6EleSrFNFSoNYiASOmMOfSk3BnAZYVQ2kAqseoUah2bZI5JvM72dJKtMFO"
+        "iv": "BJ1bxaLYVh25wt9P",
+        "ciphertext": "Ws7QJJS3KlRU9Nt4XEkEL22naZxNSSIjSQUKJ5ksfUNvi3fn/lxsoW5xa1g3m/Lr"
       }
     },
     {
       "id": "p2",
-      "salt": "+523czyj8qDEpaMdyglRtQ==",
+      "salt": "bC507HhhHhDBjBmWggZ7/g==",
       "wrapped": {
         "v": 1,
         "alg": "AES-GCM",
-        "iv": "OuqSAD/eD1TRydKN",
-        "ciphertext": "8oPklDY/1EVxnXl4wfeVt58BhTtbYYynbFBGDUzTPH9H09XBPDkbFxjyHbCdkdXh"
+        "iv": "h9vLzF/pnKbW7qUX",
+        "ciphertext": "JDmdyxzX4mV+vIbPW358BF5OfFeUIPs9F5RgwTzRuXmWi8f3GCAWhgodj8Y3Gal4"
       }
     },
     {
       "id": "p3",
-      "salt": "Tos/lMzW8TKJeaqKxkQs1Q==",
+      "salt": "m7l5xkpWpiplH96NuqQnFA==",
       "wrapped": {
         "v": 1,
         "alg": "AES-GCM",
-        "iv": "1mRFq1dILL/oR0v8",
-        "ciphertext": "2ZwpcvwSjMh4UN1uYQykmTZ7RDlTfWkPm7XtQok5opXp7OijGBaQSvmGGdr4IRzk"
+        "iv": "CKvMdK2snFHYZz4x",
+        "ciphertext": "Ap521cmIrvc8fTZC9vnBeCcqTy0d3s91x60nOOQYDyO2kFWrm8jNNxJvhIxzK8Jw"
       }
     },
     {
       "id": "p4",
-      "salt": "W/lrCoxW35YdVYPDrnOt7Q==",
+      "salt": "X+14VEhAa+E2SS8CCVyNQQ==",
       "wrapped": {
         "v": 1,
         "alg": "AES-GCM",
-        "iv": "Xaf4mraMNXqwPudu",
-        "ciphertext": "Mu21uE10p7HR8h0hoEsoHOBvTlj5b7bhD2HuiE4jFXgX1fpdcSsa9OJLUtSl5QBw"
+        "iv": "3Xztrvr38q9juKt6",
+        "ciphertext": "41ee8jUC4yaIPec10Z7cDGMoZH1TF2TZYVhV1xF1eq2ZA0BTmHzyFk3Xc3DAMwA8"
       }
     }
   ],
   "verifier": "./data/verifier.enc",
-  "createdAt": "2026-12-07T18:55:21.182Z",
-  "fingerprint": "7965f58f27f5"
+  "createdAt": "2026-12-08T11:34:42.034Z",
+  "fingerprint": "66d5018fb505"
 }
