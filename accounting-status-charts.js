@@ -430,6 +430,7 @@
     const tooltipCount = root.querySelector('[data-trend-tooltip-count]');
     const tooltipExtra = root.querySelector('[data-trend-tooltip-extra]');
     const debtLegend = root.querySelector('[data-trend-debt-legend]');
+    const showOldDebt = Boolean(root.querySelector('.trend-line-old'));
     const chartEmpty = root.querySelector('[data-trend-empty]');
     const trendCaption = root.querySelector('[data-trend-caption]');
     const periodRoot = root.querySelector('[data-trend-period]');
@@ -563,7 +564,7 @@
         const debtDelta = previous && Number.isFinite(previous.debt) ? value - previous.debt : null;
         const debtSuffix = Number.isFinite(debtDelta) ? ` (${formatDebtDelta(debtDelta)})` : '';
         let secondary = '';
-        if (point.oldDebt != null) {
+        if (showOldDebt && point.oldDebt != null) {
           const oldDelta = previous && Number.isFinite(previous.oldDebt)
             ? point.oldDebt - previous.oldDebt : null;
           const oldSuffix = Number.isFinite(oldDelta) ? ` (${formatDebtDelta(oldDelta)})` : '';
@@ -675,7 +676,9 @@
       const styles = getComputedStyle(chartFrame);
       const color = token => styles.getPropertyValue(token).trim();
       const values = statusPoints.map(statusValue);
-      const older = statusMetric === 'debt' ? statusPoints.map(point => point.oldDebt ?? null) : [];
+      const older = statusMetric === 'debt' && showOldDebt
+        ? statusPoints.map(point => point.oldDebt ?? null)
+        : [];
       const ceiling = axisCeiling(Math.max(0, ...values.filter(v => v !== null), ...older.filter(v => v !== null), 1));
       const left = statusList.offsetLeft;
       const right = left + statusList.clientWidth;

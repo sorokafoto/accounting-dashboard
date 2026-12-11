@@ -251,7 +251,6 @@ button.row-action:disabled { color: var(--muted); cursor: default; text-decorati
 .status-trend .combo-canvas { height: 14rem; }
 .status-trend .weeks { inset-inline: 4.25rem 0.75rem; }
 .trend-line { width: 1rem; border-top: 2px solid var(--chart-line); }
-.trend-line-old { border-top: 2px dashed var(--decrease); }
 .weeks { position: absolute; inset: 0 3.25rem 1.65rem; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .week { padding: 0; border: 0; border-radius: 0.2rem; background: transparent; cursor: pointer; }
 .week:focus-visible { outline-offset: -2px; }

@@ -82,7 +82,6 @@
         <p class="hint" data-trend-caption></p>
         <ul class="chart-legend" data-trend-debt-legend aria-label="Линии долга" hidden>
           <li><span class="trend-line" aria-hidden="true"></span>Весь долг</li>
-          <li><span class="trend-line trend-line-old" aria-hidden="true"></span>Долг старше семи дней</li>
         </ul>
         <p class="hint" data-trend-empty hidden>За выбранный период замеров нет.</p>
         <div class="chart-scroll" role="region" aria-labelledby="status-title" tabindex="0">
@@ -241,30 +240,6 @@
             </div>
           </div>
         </details>
-      </section>
-
-      <section class="panel" aria-labelledby="outcomes-title">
-        <h2 id="outcomes-title">Пути через disabled</h2>
-        <p class="hint" id="outcomes-empty" hidden>Пока нет закончившихся случаев.</p>
-        <div class="table-scroll" role="region" aria-labelledby="outcomes-title" tabindex="0">
-          <table class="data-table data-table--metrics path-table" id="outcome-table" aria-labelledby="outcomes-title">
-            <colgroup>
-              <col class="path-col-chain">
-              <col class="path-col-count">
-              <col class="path-col-share">
-              <col class="path-col-duration">
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col"><button class="sort-button" type="button" data-outcome-sort="chain">Цепочка<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                <th class="num-cell" scope="col" aria-sort="descending"><button class="sort-button" type="button" data-outcome-sort="episodes">Случаев<span class="sort-icon" aria-hidden="true">↓</span></button></th>
-                <th class="num-cell" scope="col"><button class="sort-button" type="button" data-outcome-sort="share">Доля случаев<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                <th class="num-cell" scope="col"><button class="sort-button" type="button" data-outcome-sort="duration">Типичная длительность<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-              </tr>
-            </thead>
-            <tbody id="outcome-rows"></tbody>
-          </table>
-        </div>
       </section>
 
       <section class="panel" aria-labelledby="mix-title">

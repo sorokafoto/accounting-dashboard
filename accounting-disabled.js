@@ -58,12 +58,9 @@ const transitionSortState = {
   exited: { column: 'name', ascending: true },
 };
 let transitionFilter = { side: null, status: null };
-const outcomeRows = document.getElementById('outcome-rows');
-const outcomeSortButtons = Array.from(document.querySelectorAll('[data-outcome-sort]'));
 const integer = new Intl.NumberFormat('ru-RU');
 const salonCollator = new Intl.Collator('ru-RU', { numeric: true, sensitivity: 'base' });
 const signed = new Intl.NumberFormat('ru-RU', { signDisplay: 'exceptZero' });
-const percent = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
 
 const exportDate = new Intl.DateTimeFormat('sv-SE', {
@@ -101,9 +98,6 @@ let selectedFlow;
 let salonSnapshot;
 let salonSortColumn = 'draftPriority';
 let salonSortAscending = false;
-let outcomeSnapshot = [];
-let outcomeSortColumn = 'episodes';
-let outcomeSortAscending = false;
 let salonPage = 1;
 let winbackDays = [];
 let winbackPoints = [];
@@ -617,113 +611,6 @@ function formatMedianDays(value) {
   return Number.isInteger(value) ? integer.format(value) : decimal.format(value);
 }
 
-function formatDuration(seconds) {
-  if (seconds === null || seconds === undefined) return '—';
-  if (seconds < 3600) return `${decimal.format(seconds / 60)} мин`;
-  if (seconds < 86400) return `${decimal.format(seconds / 3600)} ч`;
-  return `${decimal.format(seconds / 86400)} дн`;
-}
-
-function chainStatusLabel(status) {
-  return originLabel(status);
-}
-
-function outcomeChainKey(outcome) {
-  return `${chainStatusLabel(outcome.prevStatus ?? 'unknown')} → ${chainStatusLabel(outcome.nextStatus ?? 'unknown')}`;
-}
-
-function sortedOutcomes(outcomes) {
-  const total = outcomes.reduce((sum, outcome) => sum + Number(outcome.episodes || 0), 0);
-  const direction = outcomeSortAscending ? 1 : -1;
-  return outcomes.map(outcome => {
-    const episodes = Number(outcome.episodes || 0);
-    return {
-      outcome,
-      episodes,
-      share: total ? episodes / total : 0,
-      duration: outcome.medianSeconds == null ? null : Number(outcome.medianSeconds),
-      chain: outcomeChainKey(outcome),
-    };
-  }).sort((left, right) => {
-    let cmp = 0;
-    if (outcomeSortColumn === 'chain') cmp = salonCollator.compare(left.chain, right.chain);
-    else if (outcomeSortColumn === 'episodes' || outcomeSortColumn === 'share') {
-      cmp = left.episodes - right.episodes;
-    } else if (outcomeSortColumn === 'duration') {
-      if (left.duration == null && right.duration == null) cmp = 0;
-      else if (left.duration == null) cmp = 1;
-      else if (right.duration == null) cmp = -1;
-      else cmp = left.duration - right.duration;
-    }
-    if (cmp === 0) {
-      const byEpisodes = right.episodes - left.episodes;
-      if (byEpisodes) return byEpisodes;
-      return salonCollator.compare(left.chain, right.chain);
-    }
-    return cmp * direction;
-  });
-}
-
-function updateOutcomeSortIndicators() {
-  DashboardRuntime.setTableSort(
-    outcomeSortButtons,
-    outcomeSortButtons.find(button => button.dataset.outcomeSort === outcomeSortColumn),
-    outcomeSortAscending,
-  );
-}
-
-function renderOutcomes(outcomes = outcomeSnapshot) {
-  outcomeSnapshot = outcomes ?? [];
-  const empty = !outcomeSnapshot.length;
-  document.getElementById('outcome-table').hidden = empty;
-  document.getElementById('outcomes-empty').hidden = !empty;
-  updateOutcomeSortIndicators();
-  if (empty) {
-    outcomeRows.replaceChildren();
-    return;
-  }
-  const rows = sortedOutcomes(outcomeSnapshot).map(({ outcome, episodes, share }) => {
-    const row = document.createElement('tr');
-    const chain = document.createElement('th');
-    chain.scope = 'row';
-    chain.className = 'text-start';
-    const chainLayout = document.createElement('span');
-    chainLayout.className = 'outcome-chain';
-    const from = document.createElement('span');
-    from.className = 'outcome-chain-from';
-    from.textContent = chainStatusLabel(outcome.prevStatus ?? 'unknown');
-    const mid = document.createElement('span');
-    mid.className = 'outcome-chain-mid';
-    mid.textContent = '→ disabled →';
-    const to = document.createElement('span');
-    to.className = 'outcome-chain-to';
-    to.textContent = chainStatusLabel(outcome.nextStatus ?? 'unknown');
-    chainLayout.append(from, mid, to);
-    chain.append(chainLayout);
-    const episodesCell = document.createElement('td');
-    episodesCell.className = 'num-cell';
-    episodesCell.textContent = integer.format(episodes);
-    const shareCell = document.createElement('td');
-    shareCell.className = 'num-cell';
-    shareCell.textContent = `${percent.format(100 * share)} %`;
-    const duration = document.createElement('td');
-    duration.className = 'num-cell';
-    duration.textContent = formatDuration(outcome.medianSeconds);
-    row.append(chain, episodesCell, shareCell, duration);
-    return row;
-  });
-  outcomeRows.replaceChildren(...rows);
-}
-
-function handleOutcomeSort(event) {
-  const column = event.currentTarget.dataset.outcomeSort;
-  outcomeSortAscending = column === outcomeSortColumn
-    ? !outcomeSortAscending
-    : column === 'chain';
-  outcomeSortColumn = column;
-  renderOutcomes();
-}
-
 function mixLabelRank(table, row) {
   if (table === 'aging') {
     const keys = [...agingLabels.keys()];
@@ -1058,7 +945,6 @@ function displayReport(data) {
   renderWinbacks();
   journalDays = disabled.journalDays ?? [];
   renderFlows();
-  renderOutcomes(disabled.outcomes);
   renderMix(disabled, total);
   const firstLoad = !salonSnapshot;
   salonSnapshot = { salons: disabled.salons ?? [], date };
@@ -1094,7 +980,6 @@ salonNext.addEventListener('click', () => {
   renderSalons();
 });
 for (const button of salonSortButtons) button.addEventListener('click', handleSalonSort);
-for (const button of outcomeSortButtons) button.addEventListener('click', handleOutcomeSort);
 for (const button of mixSortButtons) button.addEventListener('click', handleMixSort);
 for (const button of flowSortButtons) button.addEventListener('click', handleFlowSort);
 for (const button of transitionSortButtons) button.addEventListener('click', handleTransitionSort);

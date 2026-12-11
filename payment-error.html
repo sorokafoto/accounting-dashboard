@@ -15,7 +15,7 @@
       --status: var(--status-payment-error);
     }
     .salon-col-attendance { width: 9%; }
-    .salon-table { min-width: 122rem; }
+    .salon-table { min-width: 130rem; }
     .salon-col-reason { width: 11%; }
     .salon-col-entries { width: 8%; }
     .salon-col-cycles { width: 7%; }
@@ -30,7 +30,7 @@
       line-height: 1.25;
     }
     @media (max-width: 720px) {
-      .salon-table { min-width: 94rem; }
+      .salon-table { min-width: 102rem; }
     }
   </style>
 </head>
@@ -88,7 +88,6 @@
         <p class="hint" data-trend-caption></p>
         <ul class="chart-legend" data-trend-debt-legend aria-label="Линии долга" hidden>
           <li><span class="trend-line" aria-hidden="true"></span>Весь долг</li>
-          <li><span class="trend-line trend-line-old" aria-hidden="true"></span>Долг старше семи дней</li>
         </ul>
         <p class="hint" data-trend-empty hidden>За выбранный период замеров нет.</p>
         <div class="chart-scroll" role="region" aria-labelledby="status-title" tabindex="0">
@@ -298,6 +297,7 @@
           <table class="data-table data-table--sticky salon-table" aria-labelledby="salons-title">
             <colgroup>
               <col class="salon-col-name">
+              <col class="salon-col-status">
               <col class="salon-col-reason">
               <col class="salon-col-tariff">
               <col class="salon-col-days">
@@ -314,11 +314,12 @@
             <thead>
               <tr>
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="name">Салон<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button class="sort-button" type="button" data-salon-sort="status">Статус<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="reason">Причина ошибки<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col"><button class="sort-button" type="button" data-salon-sort="tariff">Тариф<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col" class="num-cell" aria-sort="descending"><button class="sort-button" type="button" data-salon-sort="daysInStatus">Дней в статусе<span class="sort-icon" aria-hidden="true">↓</span></button></th>
                 <th scope="col" class="salon-col-entries num-cell"><button class="sort-button" type="button" data-salon-sort="entries30d" title="Сколько раз салон попадал в payment_error за последние 30 суток до среза. Повторные попытки списания без смены статуса не считаются.">Раз за 30 дней<span class="sort-icon" aria-hidden="true">↕</span></button></th>
-                <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="cycles" title="Полных циклов active → payment_error → active за 30 дней">Полных циклов<span class="sort-icon" aria-hidden="true">↕</span></button></th>
+                <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="cycles" title="Полных циклов active → payment_error → active за 30 дней">Циклов A↔PE<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col" class="salon-col-card"><button class="sort-button" type="button" data-salon-sort="cardEvidence"><span class="sort-label">Авто<br>списание</span><span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="successPays">Успешных оплат<span class="sort-icon" aria-hidden="true">↕</span></button></th>
                 <th scope="col" class="num-cell"><button class="sort-button" type="button" data-salon-sort="debt">Долг<span class="sort-icon" aria-hidden="true">↕</span></button></th>

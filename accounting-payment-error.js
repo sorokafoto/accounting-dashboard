@@ -670,6 +670,7 @@ function historyQualityLabel(salon) {
 
 function sortedSalons(salons) {
   const value = {
+    status: salon => statusLabel(salonStatusKey(salon)),
     name: salonName,
     reason: salon => reasonLabel(salon.reason),
     tariff: salon => salon.tariff,
@@ -909,6 +910,8 @@ function renderSalons() {
   const rows = document.createDocumentFragment();
   for (const salon of sortedSalons(salons).slice(start, end)) {
     const row = document.createElement('tr');
+    const statusCell = document.createElement('td');
+    statusCell.textContent = statusLabel(salonStatusKey(salon));
     const name = document.createElement('th');
     name.scope = 'row';
     const title = document.createElement('span');
@@ -916,8 +919,7 @@ function renderSalons() {
     title.textContent = salonName(salon);
     title.title = title.textContent;
     name.append(title);
-    const status = salonStatusKey(salon);
-    appendSalonDetail(name, [salon.city, status !== 'payment_error' ? statusLabel(status) : null].filter(Boolean).join(' · ') || salon.city);
+    appendSalonDetail(name, salon.city);
     const reason = document.createElement('td');
     reason.textContent = salon.reason != null ? reasonLabel(salon.reason) : '—';
     const tariff = document.createElement('td');
@@ -958,7 +960,7 @@ function renderSalons() {
     pays.className = 'num-cell';
     pays.textContent = DashboardRuntime.formatCount(salon.successPays);
     row.append(
-      name, reason, tariff, days, entries, cycles,
+      name, statusCell, reason, tariff, days, entries, cycles,
       cardEvidenceCell(salon.cardEvidence), pays, debt, contact, phone, address, organizationId,
     );
     rows.append(row);
@@ -987,7 +989,7 @@ function handleSalonsDownload() {
   const salons = filteredSalons();
   const headers = [
     'Салон', 'Город', 'Статус', 'Причина ошибки', 'Тариф', 'Дней в статусе', 'Раз за 30 дней',
-    'Полных циклов', 'Группа', 'Качество истории', 'Авто списание', 'Успешных оплат', 'Долг',
+    'Циклов A↔PE', 'Группа', 'Качество истории', 'Авто списание', 'Успешных оплат', 'Долг',
     'Контактное лицо', 'Телефон', 'Источник телефона', 'Адрес', 'organization_id',
   ];
   const lines = [headers.map(header => csvCell(header)).join(';')];
