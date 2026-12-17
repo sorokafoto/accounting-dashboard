@@ -754,7 +754,262 @@ window.addEventListener('dashboard:themechange', () => {
   if (debtPoints.length) drawDebtChart();
 });
 
-function displaySnapshot({ snapshot, before, rows, summary, debt, attendance }) {
+const discountStatusKeys = ['trial', 'active', 'payment_error', 'sync_failed', 'disabled'];
+const discountFocusValues = new Set([0, 5]);
+const discountFilterControls = document.getElementById('discount-status-filters');
+const discountHead = document.getElementById('discount-head');
+const discountBody = document.getElementById('discount-rows');
+let discountSnapshot = null;
+let discountSelectedStatuses = new Set(discountStatusKeys);
+let discountSortKey = 'status';
+let discountAscending = true;
+
+function discountLabel(value) {
+  return value === null ? 'Не задана' : `${integer.format(value)}%`;
+}
+
+function discountKey(value) {
+  return value === null ? 'null' : String(value);
+}
+
+function salonsWord(count) {
+  const tail = count % 100;
+  if (tail >= 11 && tail <= 14) return 'салонов';
+  const last = count % 10;
+  if (last === 1) return 'салон';
+  return last >= 2 && last <= 4 ? 'салона' : 'салонов';
+}
+
+function discountModel() {
+  const rows = discountSnapshot.rows;
+  const values = [...new Set(rows.map(row => row.discount))]
+    .sort((a, b) => (a === null) - (b === null) || a - b);
+  const cell = new Map(rows.map(row => [`${row.status}|${discountKey(row.discount)}`, row.salons]));
+  const count = (status, value) => cell.get(`${status}|${discountKey(value)}`) ?? 0;
+  const selected = discountStatusKeys.filter(status => discountSelectedStatuses.has(status));
+  const selectedCount = value => selected.reduce((sum, status) => sum + count(status, value), 0);
+  return { values, count, selectedCount, selectedTotal: values.reduce((sum, value) => sum + selectedCount(value), 0) };
+}
+
+function renderDiscountKpis(model) {
+  const kpis = document.getElementById('discount-kpis');
+  const zero = model.selectedCount(0);
+  const five = model.selectedCount(5);
+  const items = [
+    ['Скидка 0%', zero],
+    ['Скидка 5%', five],
+    ['Скидка 0% или 5%', zero + five],
+  ];
+  kpis.replaceChildren(...items.map(([title, value]) => {
+    const wrapper = document.createElement('div');
+    const dt = document.createElement('dt');
+    dt.textContent = title;
+    const dd = document.createElement('dd');
+    const number = document.createElement('span');
+    number.className = 'kpi-value';
+    number.textContent = integer.format(value);
+    const caption = document.createElement('span');
+    caption.className = 'kpi-caption';
+    caption.textContent = `${DashboardRuntime.formatShare(value, model.selectedTotal)} от выбранных`;
+    dd.append(number, caption);
+    wrapper.append(dt, dd);
+    return wrapper;
+  }));
+}
+
+function renderDiscountChart(model) {
+  const chart = document.getElementById('discount-chart');
+  const empty = document.getElementById('discount-chart-empty');
+  const scroll = document.getElementById('discount-chart-scroll');
+  const hasData = model.selectedTotal > 0;
+  empty.hidden = hasData;
+  scroll.hidden = !hasData;
+  if (!hasData) {
+    chart.replaceChildren();
+    return;
+  }
+  const maximum = Math.max(...model.values.map(model.selectedCount));
+  chart.replaceChildren(...model.values.map(value => {
+    const salons = model.selectedCount(value);
+    const description = `${discountLabel(value)}: ${integer.format(salons)} ${salonsWord(salons)}, `
+      + `${DashboardRuntime.formatShare(salons, model.selectedTotal)} выбранных`;
+    const column = document.createElement('div');
+    column.className = 'discount-col';
+    if (discountFocusValues.has(value)) column.classList.add('discount-col--focus');
+    column.setAttribute('role', 'img');
+    column.setAttribute('aria-label', description);
+    column.title = description;
+    const countLabel = document.createElement('span');
+    countLabel.className = 'discount-col-count';
+    countLabel.textContent = integer.format(salons);
+    const bar = document.createElement('div');
+    bar.className = 'discount-col-bar';
+    bar.style.height = salons > 0 ? `calc(var(--discount-bar-height) * ${salons / maximum})` : '0';
+    const label = document.createElement('span');
+    label.className = 'discount-col-label';
+    label.textContent = discountLabel(value);
+    column.append(countLabel, bar, label);
+    return column;
+  }));
+}
+
+function discountSortValue(status, model) {
+  if (discountSortKey === 'status') return discountStatusKeys.indexOf(status);
+  if (discountSortKey === 'total') return model.values.reduce((sum, value) => sum + model.count(status, value), 0);
+  const value = model.values.find(item => discountKey(item) === discountSortKey);
+  return value === undefined ? 0 : model.count(status, value);
+}
+
+function renderDiscountTable(model) {
+  const headRow = document.createElement('tr');
+  const addHeader = (key, text, className) => {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    if (className) th.className = className;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'sort-button';
+    button.dataset.discountSort = key;
+    button.append(text);
+    const icon = document.createElement('span');
+    icon.className = 'sort-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = '↕';
+    button.append(icon);
+    th.append(button);
+    headRow.append(th);
+  };
+  addHeader('status', 'Статус');
+  for (const value of model.values) {
+    addHeader(discountKey(value), discountLabel(value), discountFocusValues.has(value) ? 'discount-focus-col' : '');
+  }
+  addHeader('total', 'Всего');
+  discountHead.replaceChildren(headRow);
+
+  const statuses = [...discountStatusKeys].sort((a, b) => {
+    const left = discountSortValue(a, model);
+    const right = discountSortValue(b, model);
+    if (left === right) return discountStatusKeys.indexOf(a) - discountStatusKeys.indexOf(b);
+    return (left < right ? -1 : 1) * (discountAscending ? 1 : -1);
+  });
+  const fragment = document.createDocumentFragment();
+  const columnTotals = new Map(model.values.map(value => [value, 0]));
+  let grandTotal = 0;
+  for (const status of statuses) {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th');
+    th.scope = 'row';
+    th.textContent = status;
+    tr.append(th);
+    let rowTotal = 0;
+    for (const value of model.values) {
+      const salons = model.count(status, value);
+      rowTotal += salons;
+      columnTotals.set(value, columnTotals.get(value) + salons);
+      const td = document.createElement('td');
+      if (discountFocusValues.has(value)) td.className = 'discount-focus-col';
+      td.textContent = integer.format(salons);
+      tr.append(td);
+    }
+    grandTotal += rowTotal;
+    const totalCell = document.createElement('td');
+    totalCell.textContent = integer.format(rowTotal);
+    tr.append(totalCell);
+    fragment.append(tr);
+  }
+  const totalRow = document.createElement('tr');
+  totalRow.className = 'table-total';
+  const totalHeading = document.createElement('th');
+  totalHeading.scope = 'row';
+  totalHeading.textContent = 'Всего';
+  totalRow.append(totalHeading);
+  for (const value of model.values) {
+    const td = document.createElement('td');
+    if (discountFocusValues.has(value)) td.className = 'discount-focus-col';
+    td.textContent = integer.format(columnTotals.get(value));
+    totalRow.append(td);
+  }
+  const grand = document.createElement('td');
+  grand.textContent = integer.format(grandTotal);
+  totalRow.append(grand);
+  fragment.append(totalRow);
+  discountBody.replaceChildren(fragment);
+
+  const buttons = Array.from(discountHead.querySelectorAll('[data-discount-sort]'));
+  DashboardRuntime.setTableSort(
+    buttons,
+    buttons.find(button => button.dataset.discountSort === discountSortKey),
+    discountAscending,
+  );
+}
+
+function updateDiscountFilterButtons() {
+  const allOn = discountStatusKeys.every(status => discountSelectedStatuses.has(status));
+  for (const button of discountFilterControls.querySelectorAll('.flow-toggle')) {
+    if (button.dataset.discountFilter === 'all') {
+      button.setAttribute('aria-pressed', allOn ? 'true' : 'false');
+    } else if (button.dataset.status) {
+      button.setAttribute('aria-pressed', discountSelectedStatuses.has(button.dataset.status) ? 'true' : 'false');
+    }
+  }
+}
+
+function renderDiscounts() {
+  const model = discountModel();
+  renderDiscountKpis(model);
+  renderDiscountChart(model);
+  renderDiscountTable(model);
+}
+
+function displayDiscounts(discounts) {
+  if (!discountFilterControls) return;
+  const status = document.getElementById('discount-status');
+  const results = document.getElementById('discount-results');
+  const warning = document.getElementById('discount-warning');
+  if (!Array.isArray(discounts?.rows) || !discounts.rows.length) {
+    discountSnapshot = null;
+    results.hidden = true;
+    status.hidden = false;
+    status.textContent = discounts?.unavailable
+      ? 'Не удалось собрать скидки. Нет данных.'
+      : 'Нет данных. Обновите срез.';
+    return;
+  }
+  discountSnapshot = discounts;
+  status.hidden = true;
+  results.hidden = false;
+  warning.hidden = !discounts.mismatch;
+  warning.textContent = discounts.mismatch
+    ? `Сумма по скидкам (${integer.format(discounts.total)}) не совпадает с числом салонов в сводке (${integer.format(discounts.expectedTotal)}). Данные могут быть неполными.`
+    : '';
+  renderDiscounts();
+}
+
+if (discountFilterControls) {
+  discountFilterControls.addEventListener('click', event => {
+    const button = event.target.closest('.flow-toggle');
+    if (!button || !discountSnapshot) return;
+    if (button.dataset.discountFilter === 'all') {
+      const allOn = discountStatusKeys.every(status => discountSelectedStatuses.has(status));
+      discountSelectedStatuses = allOn ? new Set() : new Set(discountStatusKeys);
+    } else if (button.dataset.status) {
+      if (discountSelectedStatuses.has(button.dataset.status)) discountSelectedStatuses.delete(button.dataset.status);
+      else discountSelectedStatuses.add(button.dataset.status);
+    }
+    updateDiscountFilterButtons();
+    renderDiscounts();
+  });
+  discountHead.addEventListener('click', event => {
+    const button = event.target.closest('[data-discount-sort]');
+    if (!button || !discountSnapshot) return;
+    const key = button.dataset.discountSort;
+    discountAscending = key === discountSortKey ? !discountAscending : key === 'status';
+    discountSortKey = key;
+    renderDiscounts();
+  });
+}
+
+function displaySnapshot({ snapshot, before, rows, summary, debt, attendance, discounts }) {
   const date = new Date(snapshot);
   if (body && template && Array.isArray(rows)) {
     let total = before;
@@ -770,6 +1025,7 @@ function displaySnapshot({ snapshot, before, rows, summary, debt, attendance }) 
   displayAttendance(attendance);
   displayDebt(debt);
   displayDebtChart(debt);
+  displayDiscounts(discounts);
   const cohortSnapshot = document.getElementById('cohort-snapshot');
   if (cohortSnapshot) {
     cohortSnapshot.dateTime = date.toISOString();

@@ -420,6 +420,39 @@
       </div>
     </section>
 
+    <section class="panel discount-section" aria-labelledby="discount-title">
+      <h2 id="discount-title">Скидки салонов</h2>
+      <p class="hint" id="discount-status" role="status">Нет данных. Обновите срез.</p>
+      <div id="discount-results" hidden>
+        <div class="debt-status-filters" id="discount-status-filters" role="group" aria-label="Статусы в диаграмме скидок">
+          <button class="flow-toggle" type="button" data-discount-filter="all" aria-pressed="true">Все</button>
+          <button class="flow-toggle" type="button" data-status="trial" aria-pressed="true">trial</button>
+          <button class="flow-toggle" type="button" data-status="active" aria-pressed="true">active</button>
+          <button class="flow-toggle" type="button" data-status="payment_error" aria-pressed="true">payment_error</button>
+          <button class="flow-toggle" type="button" data-status="sync_failed" aria-pressed="true">sync_failed</button>
+          <button class="flow-toggle" type="button" data-status="disabled" aria-pressed="true">disabled</button>
+        </div>
+        <p class="hint" id="discount-warning" role="alert" hidden></p>
+        <dl class="discount-kpis" id="discount-kpis"></dl>
+        <h3 id="discount-chart-title">Салоны по размеру скидки</h3>
+        <p class="hint" id="discount-chart-empty" hidden>В выбранных статусах салонов нет.</p>
+        <div class="chart-scroll" id="discount-chart-scroll" role="region" aria-labelledby="discount-chart-title" tabindex="0">
+          <div class="discount-chart" id="discount-chart" role="group" aria-labelledby="discount-chart-title"></div>
+        </div>
+        <p class="discount-legend" aria-hidden="true">
+          <span><i class="discount-swatch discount-swatch--focus"></i>0% и 5%</span>
+          <span><i class="discount-swatch"></i>Другие значения</span>
+        </p>
+        <h3 id="discount-table-title">Статус и скидка</h3>
+        <div class="table-scroll" role="region" aria-labelledby="discount-table-title" tabindex="0">
+          <table class="data-table data-table--metrics data-table--sticky discount-table" aria-labelledby="discount-table-title">
+            <thead id="discount-head"></thead>
+            <tbody id="discount-rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
     <!--
       Запрос для трёх столбцов статусов. Срез main_restore 2026-11-25 14:45:51.463465 UTC.
       Когорта 2025-11 нужна для расчёта декабрьских дельт.

@@ -388,6 +388,35 @@ button.row-action:disabled { color: var(--muted); cursor: default; text-decorati
 .reason-list { margin: 0; padding: 0; list-style: none; }
 .reason-list li + li { margin-top: 0.25rem; color: var(--muted); }
 
+/* Панель «Скидки салонов» на обзоре: столбцы значений скидки, 0% и 5% выделены. */
+.discount-section h3 { margin: 1.25rem 0 0.35rem; color: var(--ink); font-size: 0.9375rem; font-weight: 600; }
+.discount-kpis { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 1rem 0 0; }
+.discount-kpis > div { min-width: 9rem; padding: 0.6rem 0.85rem; border: 1px solid var(--rule); border-radius: 0.25rem; background: var(--pending); }
+.discount-kpis dt { color: var(--muted); font-size: 0.8125rem; }
+.discount-kpis dd { margin: 0.15rem 0 0; display: flex; align-items: baseline; gap: 0.5rem; font-variant-numeric: tabular-nums; }
+.discount-kpis .kpi-value { color: var(--ink); font-size: 1.5rem; font-weight: 600; }
+.discount-kpis .kpi-caption { color: var(--muted); font-size: 0.8125rem; }
+.discount-chart {
+  --discount-bar-height: 12rem;
+  display: flex; align-items: flex-end; gap: 0.5rem; min-width: 30rem; padding-top: 1.25rem;
+}
+.discount-col { flex: 1 1 0; min-width: 2.25rem; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.discount-col-count { color: var(--ink); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.discount-col-bar {
+  width: 100%; max-width: 3.5rem; min-height: 2px; border-radius: 0.2rem 0.2rem 0 0;
+  background: var(--outcome-insufficient);
+}
+.discount-col--focus .discount-col-bar { background: var(--accent); }
+.discount-col--focus .discount-col-count { font-weight: 600; }
+.discount-col-label { margin-top: 0.3rem; padding-top: 0.3rem; border-top: 1px solid var(--rule); width: 100%; color: var(--muted); font-size: 0.8125rem; text-align: center; font-variant-numeric: tabular-nums; }
+.discount-col--focus .discount-col-label { color: var(--ink); font-weight: 600; }
+.discount-legend { display: flex; flex-wrap: wrap; gap: 1rem; margin: 0.5rem 0 0; color: var(--muted); font-size: 0.8125rem; }
+.discount-swatch { display: inline-block; width: 0.75rem; height: 0.75rem; margin-right: 0.35rem; border-radius: 0.125rem; background: var(--outcome-insufficient); vertical-align: -1px; }
+.discount-swatch--focus { background: var(--accent); }
+.discount-table { min-width: 52rem; }
+.discount-table :is(th, td) { white-space: nowrap; }
+.discount-table :is(th, td).discount-focus-col { font-weight: 600; }
+
 @media (max-width: 36rem) {
   .data-table :is(th, td) { padding-inline: 0.65rem; }
 }
