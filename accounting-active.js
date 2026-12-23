@@ -421,8 +421,10 @@ function showTooltip(control, week) {
   document.getElementById('tooltip-week').textContent = statusRange(week);
   document.getElementById('tooltip-count').textContent = `Салонов ${week.count === null ? '—' : integer.format(week.count)}`;
   document.getElementById('tooltip-delta').textContent = `${statusLabels[statusPeriod].delta} ${formatChange(week.delta)}`;
-  document.getElementById('tooltip-note').textContent = week.snapshot
-    ? DashboardRuntime.formatDataAsOf(new Date(week.snapshot)) : 'За этот период среза нет.';
+  document.getElementById('tooltip-note').textContent = week.source === 'journal'
+    ? 'Восстановлено по истории статусов на конец суток МСК.'
+    : week.snapshot
+      ? DashboardRuntime.formatDataAsOf(new Date(week.snapshot)) : 'За этот период среза нет.';
   tooltip.hidden = false;
   const target = statusList.offsetLeft + control.offsetLeft + control.offsetWidth / 2;
   const min = chart.scrollLeft + 6;
@@ -1872,7 +1874,9 @@ function statusObservations(active) {
   for (const points of [active.months, active.weeks, active.days]) {
     for (const point of points ?? []) {
       if (!point.snapshot || !Number.isFinite(point.count)) continue;
-      const day = moscowDateKey(new Date(point.snapshot));
+      const day = point.day ?? moscowDateKey(new Date(point.snapshot));
+      const previous = byDay.get(day);
+      if (previous?.source === 'snapshot' && point.source === 'journal') continue;
       byDay.set(day, { ...point, day });
     }
   }

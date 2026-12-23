@@ -485,17 +485,26 @@
       const active = exactSnapshots([...(data.active?.weeks ?? []), ...(data.active?.days ?? [])]);
       const debt = exactSnapshots([...(data.debt?.weeks ?? []), ...(data.debt?.days ?? [])]
         .filter(point => point.source === 'snapshot'));
+      const debtByDay = new Map((data.debt?.days ?? [])
+        .filter(point => point.day && point.byStatus)
+        .map(point => [point.day, point]));
+      const activeByDay = new Map([...(data.active?.days ?? [])]
+        .filter(point => point.day && Number.isFinite(point.count))
+        .map(point => [point.day, point.count]));
       const statusDays = [...(section.weeks ?? []), ...(section.days ?? [])]
         .filter(point => point.snapshot && Number.isFinite(point.count));
       const byDay = new Map(statusDays.map(point => {
-        const activeCount = active.get(point.snapshot)?.count;
         const day = point.day ?? exportDate.format(new Date(point.snapshot));
+        const activeCount = active.get(point.snapshot)?.count ?? activeByDay.get(day);
         return [day, {
           day,
           snapshot: point.snapshot,
+          source: point.source ?? 'snapshot',
           count: point.count,
           workingBase: Number.isFinite(activeCount) ? activeCount + point.count : null,
-          debt: debt.get(point.snapshot)?.byStatus?.[statusKey] ?? null,
+          debt: debt.get(point.snapshot)?.byStatus?.[statusKey]
+            ?? debtByDay.get(day)?.byStatus?.[statusKey]
+            ?? null,
         }];
       }));
       byDay.set(current.day, current);
@@ -558,7 +567,8 @@
       if (statusMetric === 'count') {
         const delta = previous && Number.isFinite(previous.count) ? value - previous.count : null;
         const suffix = Number.isFinite(delta) ? ` (${formatCountDelta(delta)})` : '';
-        return { primary: `В ${statusKey} · ${integer.format(value)}${suffix}`, secondary: '' };
+        const note = point.source === 'journal' ? ' Восстановлено по истории статусов на конец суток МСК.' : '';
+        return { primary: `В ${statusKey} · ${integer.format(value)}${suffix}`, secondary: note.trim() };
       }
       if (statusMetric === 'debt') {
         const debtDelta = previous && Number.isFinite(previous.debt) ? value - previous.debt : null;
